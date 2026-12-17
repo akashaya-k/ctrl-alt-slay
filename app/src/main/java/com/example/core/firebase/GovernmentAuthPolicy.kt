@@ -33,8 +33,7 @@ object GovernmentAuthPolicy {
     private val DOMAIN_OR_HOST_REGEX = Regex("^[a-z0-9][a-z0-9._-]*\\.[a-z]{2,}$")
     private val EMAIL_REGEX = Regex("^[^@\\s]+@[a-z0-9][a-z0-9.-]*\\.[a-z]{2,}$")
 
-    fun isOfficialRescueEmail(emailOrDomain: String?, isAdmin: Boolean): Boolean {
-        if (isAdmin) return true
+    fun isOfficialRescueEmail(emailOrDomain: String?): Boolean {
         val normalized = emailOrDomain?.trim()?.lowercase(Locale.US) ?: return false
         if (normalized.length < 4 || normalized.contains(' ')) return false
 

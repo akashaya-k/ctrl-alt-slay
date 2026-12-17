@@ -3,6 +3,7 @@ package com.example.ui.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.firebase.GovernmentAuthPolicy
 import com.example.core.i18n.AppLanguage
 import com.example.core.network.BandwidthTier
 import com.example.core.network.NetworkMonitor
@@ -70,6 +71,7 @@ class AstraSessionViewModel(
 
     private val _isAdmin = MutableStateFlow(false)
     private val _adminCheckCompleted = MutableStateFlow(currentUid == null)
+    private val _rescueAgencyEmail = MutableStateFlow("")
     private val _syncInProgress = MutableStateFlow(false)
     private val _syncFeedback = MutableStateFlow<String?>(null)
 
@@ -116,7 +118,7 @@ class AstraSessionViewModel(
         prefs.preferredLanguage,
         prefs.dataSaverEnabled,
         prefs.activePortalRole,
-        prefs.rescueAgencyEmail,
+        _rescueAgencyEmail,
         networkFlow
     ) { lang, saver, role, agencyEmail, net ->
         PrefsSnapshot(lang, saver, role, agencyEmail, net)
@@ -164,6 +166,13 @@ class AstraSessionViewModel(
     init {
         if (currentUid != null) {
             viewModelScope.launch(Dispatchers.IO) {
+                prefs.setRescueAgencyEmail("")
+                val user = Firebase.auth.currentUser
+                if (prefs.activePortalRole.first() == "RESCUE_TEAM" &&
+                    !GovernmentAuthPolicy.isOfficialRescueEmail(user?.email)
+                ) {
+                    prefs.setActivePortalRole("LANDING")
+                }
                 var admin = sosRepo.checkIsAdmin()
                 if (!admin && prefs.activePortalRole.first() == "ADMIN") {
                     admin = sosRepo.activateGovernmentAuthority().isSuccess
@@ -171,7 +180,6 @@ class AstraSessionViewModel(
                 _isAdmin.value = admin
                 _adminCheckCompleted.value = true
                 val savedLang = prefs.preferredLanguage.first().code
-                val user = Firebase.auth.currentUser
                 sosRepo.ensureUserProfile(
                     name = user?.displayName.orEmpty(),
                     phone = "",
@@ -182,6 +190,7 @@ class AstraSessionViewModel(
             }
         } else {
             viewModelScope.launch(Dispatchers.IO) {
+                prefs.setRescueAgencyEmail("")
                 if (prefs.activePortalRole.first() in listOf("RESCUE_TEAM", "ADMIN")) {
                     prefs.setActivePortalRole("LANDING")
                 }
@@ -233,7 +242,7 @@ class AstraSessionViewModel(
     }
 
     fun setRescueAgencyEmail(email: String) {
-        viewModelScope.launch { prefs.setRescueAgencyEmail(email) }
+        _rescueAgencyEmail.value = email.trim()
     }
 
     fun saveUserProfileDetails(name: String, phone: String, emergencyContact: String) {

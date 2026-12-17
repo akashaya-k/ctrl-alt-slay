@@ -111,6 +111,7 @@ fun RescuePortalScreen(
     onToggleDataSaver: (Boolean) -> Unit,
     onSwitchPortal: () -> Unit,
     onOpenAdminPortal: () -> Unit = {},
+    onChangeRescueLogin: () -> Unit = {},
     onSignOutClick: () -> Unit
 ) {
     val myTeams by viewModel.myRescueTeams.collectAsStateWithLifecycle()
@@ -237,12 +238,38 @@ fun RescuePortalScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                if (session.rescueAgencyEmail.isNotBlank()) {
+                    Surface(
+                        color = AstraCardWhite,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, AstraBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Rescue Login: ${session.rescueAgencyEmail}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = AstraNavy,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedButton(
+                                onClick = onChangeRescueLogin,
+                                modifier = Modifier.height(48.dp).testTag("rescue_switch_login_btn")
+                            ) {
+                                Text("Switch Login", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
                 if (!hasOperationalAccess) {
                     RescueTeamApprovalGate(
                         pendingTeam = pendingTeam,
                         deniedTeam = deniedTeam,
                         defaultEmail = session.rescueAgencyEmail.ifBlank { session.email },
-                        isAdmin = session.isAdmin,
                         onSubmitRegistration = { name, v, w, t, d, phone, email ->
                             viewModel.requestTeamRegistration(name, v, w, t, d, phone, email)
                         },
@@ -396,12 +423,11 @@ private fun RescueTeamApprovalGate(
     pendingTeam: RescueTeam?,
     deniedTeam: RescueTeam?,
     defaultEmail: String,
-    isAdmin: Boolean,
     onSubmitRegistration: (String, String, String, String, String, String, String) -> Unit,
     onOpenAdminPortal: () -> Unit,
     onSwitchPortal: () -> Unit
 ) {
-    if (!GovernmentAuthPolicy.isOfficialRescueEmail(defaultEmail, isAdmin)) {
+    if (!GovernmentAuthPolicy.isOfficialRescueEmail(defaultEmail)) {
         Surface(color = AstraEmergencyRedBg, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, AstraEmergencyRed)) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -505,7 +531,7 @@ private fun RescueTeamApprovalGate(
                     when {
                         teamName.trim().length < 2 -> validationError = "Enter a team name (at least 2 characters)."
                         phone.trim().length < 4 -> validationError = "Enter a valid command phone number."
-                        !GovernmentAuthPolicy.isOfficialRescueEmail(email, isAdmin) ->
+                        !GovernmentAuthPolicy.isOfficialRescueEmail(email) ->
                             validationError = GovernmentAuthPolicy.rejectionReason(email)
                         else -> {
                             validationError = null

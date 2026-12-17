@@ -84,6 +84,7 @@ fun LandingScreen(
     showRescueAgencyDialog: Boolean,
     onDismissRescueAgencyDialog: () -> Unit,
     onVerifyRescueAgencyEmail: (String) -> Unit,
+    onChangeRescueLogin: () -> Unit = {},
     onSignInClick: () -> Unit,
     onSignOutClick: () -> Unit,
     onLanguageSelected: (AppLanguage) -> Unit,
@@ -264,21 +265,35 @@ fun LandingScreen(
                     onClick = onSelectCitizen
                 )
 
-                val isRescueAuthorized = com.example.core.firebase.GovernmentAuthPolicy.isOfficialRescueEmail(session.email, session.isAdmin) ||
-                    com.example.core.firebase.GovernmentAuthPolicy.isOfficialRescueEmail(session.rescueAgencyEmail, session.isAdmin)
+                val isRescueAuthorized = com.example.core.firebase.GovernmentAuthPolicy.isOfficialRescueEmail(session.email) ||
+                    com.example.core.firebase.GovernmentAuthPolicy.isOfficialRescueEmail(session.rescueAgencyEmail)
                 RoleSelectionCard(
                     title = strings.rescueRoleTitle,
                     description = "Responder command: manage SOS alerts, missing persons & Optical+SAR fusion. Accepts non-Gmail agency emails or domains (e.g. name@rescue1.com or name.rescue1.com).",
                     icon = Icons.Default.HealthAndSafety,
                     accentColor = AstraNavy,
                     badgeText = when {
-                        session.uid == null -> "Non-Gmail / Rescue Email"
+                        session.uid == null -> "Rescue Login Required"
+                        session.rescueAgencyEmail.isNotBlank() -> session.rescueAgencyEmail
                         isRescueAuthorized -> "Rescue Email Verified"
-                        else -> "Enter Rescue Email"
+                        else -> "Rescue Login Required"
                     },
                     testTag = "role_rescue_card",
                     onClick = onSelectRescueTeam
                 )
+                if (session.uid != null && session.rescueAgencyEmail.isNotBlank()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(
+                            onClick = onChangeRescueLogin,
+                            modifier = Modifier.testTag("switch_rescue_login_btn")
+                        ) {
+                            Text("Switch / Re-enter Rescue Login (${session.rescueAgencyEmail})", color = AstraNavy)
+                        }
+                    }
+                }
 
                 // Open Government Authority & Team Assignment portal (judge-friendly 1-tap access)
                 RoleSelectionCard(
@@ -353,7 +368,7 @@ fun LandingScreen(
             onDismissRequest = onDismissRescueAgencyDialog,
             title = {
                 Text(
-                    text = "Rescue Unit Email / Domain",
+                    text = "Rescue Team Login",
                     fontWeight = FontWeight.Bold,
                     color = AstraNavy
                 )
@@ -388,7 +403,7 @@ fun LandingScreen(
                 Button(
                     onClick = {
                         val trimmed = agencyInput.trim()
-                        if (com.example.core.firebase.GovernmentAuthPolicy.isOfficialRescueEmail(trimmed, session.isAdmin)) {
+                        if (com.example.core.firebase.GovernmentAuthPolicy.isOfficialRescueEmail(trimmed)) {
                             onVerifyRescueAgencyEmail(trimmed)
                         } else {
                             inputErr = "Enter a valid non-Gmail rescue email or domain (e.g. name@rescue1.com or name.rescue1.com)."
