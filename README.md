@@ -30,6 +30,9 @@
 ## 1. Portals & Core Features
 
 ### Landing Gateway & Role Access
+
+<img width="636" height="1295" alt="front page" src="https://github.com/user-attachments/assets/ea069ec1-34af-42b5-a8fb-cbed27e6c798" />
+
 - **Authentication:** Google Sign-In powered by Jetpack `CredentialManager` (`GetSignInWithGoogleOption` for explicit sign-in and `GetGoogleIdOption` for silent startup session restoration) backed by Firebase Authentication.
 - **Role-Based Portal Gateway:**
   - **Citizen Portal:** Accessible with any Google account (plus offline SOS drafting & local Room queue when disconnected).
