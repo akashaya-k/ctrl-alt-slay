@@ -70,6 +70,9 @@
 ---
 
 ### Rescue Team Portal
+
+<img width="800" height="1600" alt="rescue portal" src="https://github.com/user-attachments/assets/96ed2105-8de6-44a2-8e14-f5cc54215c01" />
+
 1. **Team Registration & Approval Gate:**
    - Unapproved rescue leaders submit unit details (`teamName`, village/ward/town/district, phone, agency email/domain) into `rescueTeams` (`PENDING`).
    - Pending screen provides a 1-tap **"Open Government Authority to Approve"** shortcut (`open_admin_to_approve_btn`) for single-device demonstrations.
