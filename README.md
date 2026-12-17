@@ -98,6 +98,9 @@
 ---
 
 ### ASTRA Earth Intelligence (Optical + SAR AI Fusion)
+
+<img width="1080" height="610" alt="optical sar" src="https://github.com/user-attachments/assets/1d6c6422-0a72-4e25-b40d-fb787f8b561c" />
+
 - **Live Copernicus STAC v1 Search:** Queries both `sentinel-2-l2a` (Optical multispectral) and `sentinel-1-grd` (C-band SAR — penetrates clouds, rain, and darkness) independently so dense optical scenes never starve SAR acquisitions.
 - **Three Analysis Modes:**
   - `MODE A — Optical Only (Sentinel-2 L2A)`
