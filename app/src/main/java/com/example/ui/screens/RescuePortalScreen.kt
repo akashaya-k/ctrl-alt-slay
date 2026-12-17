@@ -816,6 +816,22 @@ private fun RescueInboxTab(
                         )
                     }
                 }
+                val alertSentTime = remember(sos.id, sos.createdAt, sos.lastLocationUpdate) {
+                    val ts = sos.createdAt ?: sos.lastLocationUpdate
+                    if (ts != null) {
+                        java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
+                            .format(ts.toDate())
+                    } else {
+                        "Just now"
+                    }
+                }
+                Text(
+                    text = "Alert Sent: $alertSentTime",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = AstraNavy,
+                    modifier = Modifier.testTag("rescue_sos_timestamp_${sos.id}")
+                )
                 Text("Citizen Needs: ${sos.assistanceTypes.joinToString(", ").ifBlank { "Emergency rescue" }} | Injured: ${sos.injuredCount}", style = MaterialTheme.typography.bodySmall, color = AstraCharcoal)
                 Text(
                     text = "Coords: ${String.format(Locale.US, "%.4f, %.4f", sos.latitude, sos.longitude)} • ${sos.nearbyAddress.ifBlank { sos.assignedTeamName }}",

@@ -139,20 +139,22 @@ fun AstraTopBar(
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Surface(
-                                color = AstraCoral,
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
-                                Text(
-                                    text = portalLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = AstraNavyDark,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                            if (portalLabel.isNotBlank()) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Surface(
+                                    color = AstraCoral,
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = portalLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = AstraNavyDark,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                         Text(

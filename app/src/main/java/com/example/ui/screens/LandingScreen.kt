@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -63,7 +62,6 @@ import com.example.core.theme.AstraBorder
 import com.example.core.theme.AstraCardWhite
 import com.example.core.theme.AstraCharcoal
 import com.example.core.theme.AstraCoral
-import com.example.core.theme.AstraCoralSoft
 import com.example.core.theme.AstraEmerald
 import com.example.core.theme.AstraEmeraldBg
 import com.example.core.theme.AstraEmergencyRed
@@ -99,7 +97,7 @@ fun LandingScreen(
             .background(AstraOffWhite)
     ) {
         AstraTopBar(
-            portalLabel = "COMMAND GATEWAY",
+            portalLabel = "",
             language = session.language,
             strings = strings,
             bandwidthTier = session.networkStatus.tier,
@@ -305,31 +303,6 @@ fun LandingScreen(
                     testTag = "role_admin_card",
                     onClick = onSelectAdmin
                 )
-
-                // Emergency Disclaimer
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = AstraCoralSoft.copy(alpha = 0.65f),
-                    border = BorderStroke(1.dp, AstraCoral.copy(alpha = 0.5f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Icon(
-                            Icons.Default.WarningAmber,
-                            contentDescription = "Emergency notice",
-                            tint = AstraNavyDark,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = strings.emergencyDisclaimer,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = AstraNavyDark
-                        )
-                    }
-                }
 
                 // Network telemetry info strip
                 Surface(

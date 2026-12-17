@@ -89,7 +89,7 @@ object AstraLocalization {
 
     private val englishStrings = AstraStrings(
         appTitle = "ASTRA",
-        appSubtitle = "Adaptive Situational Tracking & Rescue Assistance",
+        appSubtitle = "Adaptive Satellite Technology Resilient Awareness",
         tagline = "Every Signal Matters. Every Life Counts.",
         platformSummary = "Real-time disaster coordination connecting citizens in distress with authorized rescue teams, verified shelters, and Copernicus satellite intelligence.",
         citizenRoleTitle = "CITIZEN",

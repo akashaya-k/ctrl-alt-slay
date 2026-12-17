@@ -167,6 +167,16 @@ fun RescueSosDetailDialog(
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
+                        val sentAtLabel = remember(sos.id, sos.createdAt, sos.lastLocationUpdate) {
+                            val ts = sos.createdAt ?: sos.lastLocationUpdate
+                            if (ts != null) {
+                                java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
+                                    .format(ts.toDate())
+                            } else {
+                                "Pending server sync"
+                            }
+                        }
+                        Text("Alert Sent: $sentAtLabel", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelSmall, color = AstraNavy)
                         Text("Citizen: ${sos.citizenName.ifBlank { "Unnamed" }} • Phone: ${sos.contactPhone.ifBlank { "N/A" }}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
                         Text("People: ${sos.peopleCount} | Injured: ${sos.injuredPresent} (${sos.injuredCount})", style = MaterialTheme.typography.bodySmall)
                         Text("Needs: ${sos.assistanceTypes.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)

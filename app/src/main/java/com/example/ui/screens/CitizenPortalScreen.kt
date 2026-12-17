@@ -27,10 +27,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Directions
@@ -42,7 +42,6 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
@@ -81,6 +80,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
@@ -594,11 +594,6 @@ private fun CitizenHomeDashboard(
                 fontWeight = FontWeight.Bold,
                 color = Color.White
             )
-            Text(
-                text = "Safe outside the storm? Report flooded bridges, downed lines, blocked roads, or stranded neighbors (pin location, voice note, or photo) for the rescue team.",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.88f)
-            )
         }
     }
 
@@ -914,26 +909,27 @@ private fun SosWizardFlow(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OutlinedButton(
-                            onClick = { viewModel.setPeopleCount(formState.peopleCount - 1) },
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(Icons.Default.Remove, contentDescription = "Decrease people")
-                        }
-                        Text(
-                            text = "${formState.peopleCount}",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = AstraNavy
-                        )
-                        OutlinedButton(
-                            onClick = { viewModel.setPeopleCount(formState.peopleCount + 1) },
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = "Increase people")
-                        }
+                    var peopleCountInput by remember(formState.wizardStep) {
+                        mutableStateOf(formState.peopleCount.toString())
                     }
+                    OutlinedTextField(
+                        value = peopleCountInput,
+                        onValueChange = { raw ->
+                            val digitsOnly = raw.filter { it.isDigit() }.take(5)
+                            peopleCountInput = digitsOnly
+                            val parsed = digitsOnly.toLongOrNull()
+                            if (parsed != null && parsed >= 1L) {
+                                viewModel.setPeopleCount(parsed)
+                            }
+                        },
+                        label = { Text("${strings.peopleCountLabel} *") },
+                        placeholder = { Text("Enter number of people (e.g. 4)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("people_count_manual_input")
+                    )
                     OutlinedTextField(
                         value = formState.citizenName,
                         onValueChange = { viewModel.updateContactDetails(it, formState.contactPhone, formState.emergencyContact) },
@@ -970,18 +966,25 @@ private fun SosWizardFlow(
                         }
                     }
                     if (formState.injuredPresent != "NO") {
-                        Text(strings.injuredCountLabel, style = MaterialTheme.typography.labelMedium)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            OutlinedButton(
-                                onClick = { viewModel.setInjuredState(formState.injuredPresent, formState.injuredCount - 1, formState.urgentInjuryNotes) },
-                                modifier = Modifier.size(48.dp)
-                            ) { Icon(Icons.Default.Remove, contentDescription = "Decrease injured") }
-                            Text("${formState.injuredCount}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            OutlinedButton(
-                                onClick = { viewModel.setInjuredState(formState.injuredPresent, formState.injuredCount + 1, formState.urgentInjuryNotes) },
-                                modifier = Modifier.size(48.dp)
-                            ) { Icon(Icons.Default.Add, contentDescription = "Increase injured") }
+                        var injuredCountInput by remember(formState.wizardStep, formState.injuredPresent) {
+                            mutableStateOf(formState.injuredCount.toString())
                         }
+                        OutlinedTextField(
+                            value = injuredCountInput,
+                            onValueChange = { raw ->
+                                val digitsOnly = raw.filter { it.isDigit() }.take(5)
+                                injuredCountInput = digitsOnly
+                                val parsed = digitsOnly.toLongOrNull() ?: 0L
+                                viewModel.setInjuredState(formState.injuredPresent, parsed, formState.urgentInjuryNotes)
+                            },
+                            label = { Text(strings.injuredCountLabel) },
+                            placeholder = { Text("Enter number of injured (e.g. 2)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("injured_count_manual_input")
+                        )
                         OutlinedTextField(
                             value = formState.urgentInjuryNotes,
                             onValueChange = { viewModel.setInjuredState(formState.injuredPresent, formState.injuredCount, it) },
@@ -1712,11 +1715,6 @@ private fun CitizenVerifiedSheltersTab(
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = AstraNavy
-            )
-            Text(
-                text = "Green markers show Safe Zones (Anna Univ Camp, IIT Madras Safe Zone, King Institute Guindy, VHS Adyar, RGGGH + regional hubs). Tap any green pin or card for details & directions.",
-                style = MaterialTheme.typography.labelSmall,
-                color = AstraCharcoal
             )
             if (shelters.isNotEmpty()) {
                 FilterChip(
