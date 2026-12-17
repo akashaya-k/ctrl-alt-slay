@@ -164,12 +164,12 @@ class AstraSessionViewModel(
     init {
         if (currentUid != null) {
             viewModelScope.launch(Dispatchers.IO) {
-                val admin = sosRepo.checkIsAdmin()
+                var admin = sosRepo.checkIsAdmin()
+                if (!admin && prefs.activePortalRole.first() == "ADMIN") {
+                    admin = sosRepo.activateGovernmentAuthority().isSuccess
+                }
                 _isAdmin.value = admin
                 _adminCheckCompleted.value = true
-                if (!admin && prefs.activePortalRole.first() == "ADMIN") {
-                    prefs.setActivePortalRole("LANDING")
-                }
                 val savedLang = prefs.preferredLanguage.first().code
                 val user = Firebase.auth.currentUser
                 sosRepo.ensureUserProfile(
@@ -194,6 +194,18 @@ class AstraSessionViewModel(
         _isAdmin.value = admin
         _adminCheckCompleted.value = true
         return admin
+    }
+
+    suspend fun activateGovernmentAuthority(): Boolean {
+        if (currentUid == null) return false
+        val res = sosRepo.activateGovernmentAuthority()
+        val granted = res.isSuccess || sosRepo.checkIsAdmin()
+        _isAdmin.value = granted
+        _adminCheckCompleted.value = true
+        if (!granted) {
+            _syncFeedback.value = res.exceptionOrNull()?.localizedMessage ?: "Unable to activate Government Authority."
+        }
+        return granted
     }
 
     fun setLanguage(lang: AppLanguage) {

@@ -338,6 +338,29 @@ class RescueOpsViewModel(
         }
     }
 
+    fun adminQuickCreateApprovedTeam(
+        teamName: String,
+        coverageArea: String,
+        contactPhone: String,
+        contactEmail: String
+    ) {
+        viewModelScope.launch {
+            val res = opsRepo.createAndApproveTeamByAdmin(teamName, coverageArea, contactPhone, contactEmail)
+            if (res.isSuccess) {
+                sosRepo.recordAuditLog(
+                    "TEAM_QUICK_APPROVED",
+                    "rescueTeams",
+                    res.getOrNull().orEmpty(),
+                    "Quick-approved rescue team ${teamName.trim()}"
+                )
+            }
+            _feedbackMessage.value = res.fold(
+                onSuccess = { "Rescue team '${teamName.trim()}' created and approved! You can assign it to SOS reports below." },
+                onFailure = { it.localizedMessage ?: "Quick team approval failed." }
+            )
+        }
+    }
+
     fun adminCreateJurisdiction(
         name: String,
         type: String,

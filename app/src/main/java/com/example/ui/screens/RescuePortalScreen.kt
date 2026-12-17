@@ -245,6 +245,7 @@ fun RescuePortalScreen(
                         onSubmitRegistration = { name, v, w, t, d, phone, email ->
                             viewModel.requestTeamRegistration(name, v, w, t, d, phone, email)
                         },
+                        onOpenAdminPortal = onOpenAdminPortal,
                         onSwitchPortal = onSwitchPortal
                     )
                 } else {
@@ -396,6 +397,7 @@ private fun RescueTeamApprovalGate(
     defaultEmail: String,
     isAdmin: Boolean,
     onSubmitRegistration: (String, String, String, String, String, String, String) -> Unit,
+    onOpenAdminPortal: () -> Unit,
     onSwitchPortal: () -> Unit
 ) {
     if (!GovernmentAuthPolicy.isOfficialRescueEmail(defaultEmail, isAdmin)) {
@@ -430,11 +432,20 @@ private fun RescueTeamApprovalGate(
                 Text("Team: ${pendingTeam.teamName}", fontWeight = FontWeight.SemiBold)
                 Text("Coverage Request: ${pendingTeam.jurisdictionName}", style = MaterialTheme.typography.bodySmall)
                 Text(
-                    "Your application is queued for Government Authority verification. Access to citizen SOS reports, missing-person cases, and dispatch tools remains locked until approved.",
+                    "Your application is queued for approval by an authorized Government Authority account.",
                     style = MaterialTheme.typography.bodySmall,
                     color = AstraMutedText
                 )
-                OutlinedButton(onClick = onSwitchPortal, modifier = Modifier.height(48.dp)) { Text("Return to Portal Home") }
+                if (isAdmin) {
+                    Button(
+                        onClick = onOpenAdminPortal,
+                        colors = ButtonDefaults.buttonColors(containerColor = AstraNavy),
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("open_admin_to_approve_btn")
+                    ) {
+                        Text("Open Government Authority to Approve", fontWeight = FontWeight.Bold)
+                    }
+                }
+                OutlinedButton(onClick = onSwitchPortal, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Return to Portal Home") }
             }
         }
         return

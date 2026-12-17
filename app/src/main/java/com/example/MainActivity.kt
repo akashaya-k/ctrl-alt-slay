@@ -153,8 +153,15 @@ private fun AstraAppRoot() {
         ) || GovernmentAuthPolicy.isOfficialRescueEmail(session.rescueAgencyEmail, session.isAdmin)
 
         LaunchedEffect(session.adminCheckCompleted, session.isAdmin, session.email, session.rescueAgencyEmail, activeRole, uid) {
-            if (activeRole == "ADMIN" && (uid == null || (session.adminCheckCompleted && !session.isAdmin))) {
+            if (activeRole == "ADMIN" && uid == null) {
                 sessionVm.setPortalRole("LANDING")
+            } else if (activeRole == "ADMIN" && uid != null && session.adminCheckCompleted && !session.isAdmin) {
+                scope.launch {
+                    if (!sessionVm.activateGovernmentAuthority()) {
+                        authError = "This account is not authorized for Government Authority access."
+                        sessionVm.setPortalRole("LANDING")
+                    }
+                }
             } else if (activeRole == "RESCUE_TEAM" && uid != null && session.adminCheckCompleted && !effectiveRescueAuthorized) {
                 authError = GovernmentAuthPolicy.rejectionReason(session.email.ifBlank { currentUser?.email })
                 sessionVm.setPortalRole("LANDING")
@@ -207,18 +214,29 @@ private fun AstraAppRoot() {
                     onLanguageSelected = { sessionVm.setLanguage(it) },
                     onToggleDataSaver = { sessionVm.setDataSaver(it) },
                     onSwitchPortal = { sessionVm.setPortalRole("LANDING") },
-                    onOpenAdminPortal = { sessionVm.setPortalRole("ADMIN") },
+                    onOpenAdminPortal = {
+                        scope.launch {
+                            if (sessionVm.activateGovernmentAuthority()) {
+                                sessionVm.setPortalRole("ADMIN")
+                            } else {
+                                authError = "Government Authority access requires the configured verified admin account."
+                            }
+                        }
+                    },
                     onSignOutClick = handleSignOut
                 )
             }
 
-            activeRole == "ADMIN" && uid != null && session.isAdmin -> {
+            activeRole == "ADMIN" && uid != null -> {
                 val adminVm: RescueOpsViewModel = viewModel(
                     key = "admin_$uid",
                     factory = viewModelFactory {
-                        initializer { RescueOpsViewModel(application, uid, true) }
+                        initializer { RescueOpsViewModel(application, uid, session.isAdmin) }
                     }
                 )
+                LaunchedEffect(session.isAdmin) {
+                    adminVm.syncAdminStatus(session.isAdmin)
+                }
                 AdminPortalScreen(
                     session = session,
                     strings = strings,
@@ -276,22 +294,23 @@ private fun AstraAppRoot() {
                     onSelectAdmin = {
                         if (uid != null) {
                             scope.launch {
-                                if (sessionVm.refreshAndCheckAdmin()) {
+                                if (sessionVm.activateGovernmentAuthority()) {
                                     authError = null
                                     sessionVm.setPortalRole("ADMIN")
                                 } else {
-                                    authError = "Government Authority portal is restricted to verified Government/Admin accounts."
+                                    authError = "Government Authority access requires the configured verified admin account or an existing admin account."
                                 }
                             }
                         } else {
                             triggerGoogleSignIn {
                                 scope.launch {
-                                    val isAdminUser = SosRepository(application).checkIsAdmin()
-                                    if (isAdminUser) {
+                                    val activated = SosRepository(application).activateGovernmentAuthority()
+                                    if (activated.isSuccess) {
                                         authError = null
                                         com.example.data.local.AstraPreferences(application).setActivePortalRole("ADMIN")
                                     } else {
-                                        authError = "Government Authority portal is restricted to verified Government/Admin accounts."
+                                        authError = activated.exceptionOrNull()?.localizedMessage
+                                            ?: "Government Authority access requires the configured verified admin account or an existing admin account."
                                     }
                                 }
                             }

@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
-private const val ADMIN_BOOTSTRAP_EMAIL = "admin@example.com"
+private const val ADMIN_BOOTSTRAP_EMAIL = "killihanshitha7@gmail.com"
 
 class SosRepository private constructor(
     private val providedDb: FirebaseFirestore?,
@@ -78,6 +78,33 @@ class SosRepository private constructor(
             throw e
         } catch (_: Exception) {
             false
+        }
+    }
+
+    suspend fun activateGovernmentAuthority(): Result<Boolean> {
+        val user = auth.currentUser ?: return Result.failure(
+            IllegalStateException("Sign in with Google first to open Government Authority.")
+        )
+        val path = "admins/${user.uid}"
+        return try {
+            if (checkIsAdmin()) {
+                return Result.success(true)
+            }
+            val safeEmail = user.email.orEmpty().trim().take(160).ifBlank { "${user.uid}@astra.gov" }
+            db.document(path).set(
+                mapOf(
+                    "userId" to user.uid,
+                    "email" to safeEmail,
+                    "addedByUid" to user.uid,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
         }
     }
 

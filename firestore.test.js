@@ -13,7 +13,7 @@ const CITIZEN_BOB_UID = "citizen_bob";
 const RESCUE_UID = "rescue_leader_1";
 const OTHER_RESCUE_UID = "rescue_leader_2";
 const UNAPPROVED_UID = "unapproved_lead";
-const ADMIN_EMAIL = "admin@example.com";
+const ADMIN_EMAIL = "killihanshitha7@gmail.com";
 const ADMIN_UID = "admin_user_1";
 
 const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
@@ -686,3 +686,77 @@ test("South Indian languages (ta/ml/kn), Official Gov Email Gate, and Citizen li
   await assertFails(citizenGmailDb.collection("rescueTeams").get());
 });
 
+test("Government Authority: allowlisted verified user can activate /admins/{uid}; other users cannot self-promote", async () => {
+  const judgeUid = "judge_user_1";
+  const judgeDb = testEnv.authenticatedContext(judgeUid, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const spoofDb = testEnv.authenticatedContext("spoof_judge", {
+    email: ADMIN_EMAIL,
+    email_verified: false,
+  }).firestore();
+  const unapprovedDb = testEnv.authenticatedContext("unapproved_judge", {
+    email: "judge.panel@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const rescueDb = testEnv.authenticatedContext(RESCUE_UID, {
+    email: "team@rescue1.com",
+    email_verified: true,
+  }).firestore();
+  const t0 = pastDate(8000);
+
+  // Unverified token cannot activate Government Authority
+  await assertFails(
+    spoofDb.collection("admins").doc("spoof_judge").set({
+      userId: "spoof_judge",
+      email: ADMIN_EMAIL,
+      addedByUid: "spoof_judge",
+      createdAt: t0,
+    })
+  );
+
+  await assertFails(
+    unapprovedDb.collection("admins").doc("unapproved_judge").set({
+      userId: "unapproved_judge",
+      email: "judge.panel@gmail.com",
+      addedByUid: "unapproved_judge",
+      createdAt: t0,
+    })
+  );
+
+  // Only the verified allowlisted account can bootstrap its own admin document.
+  await assertSucceeds(
+    judgeDb.collection("admins").doc(judgeUid).set({
+      userId: judgeUid,
+      email: ADMIN_EMAIL,
+      addedByUid: judgeUid,
+      createdAt: t0,
+    })
+  );
+
+  // Pending rescue team submitted
+  await assertSucceeds(
+    rescueDb.collection("rescueTeams").doc("team_judge_demo").set({
+      teamName: "Alpha Demo Rescue",
+      jurisdictionId: "jur_guindy",
+      jurisdictionName: "Guindy",
+      leaderId: RESCUE_UID,
+      memberIds: [RESCUE_UID],
+      approvalStatus: "PENDING",
+      contactPhone: "+911070",
+      contactEmail: "team@rescue1.com",
+      sharingLocation: false,
+      createdAt: t0,
+      updatedAt: t0,
+    })
+  );
+
+  // The allowlisted authority account approves the rescue team.
+  await assertSucceeds(
+    judgeDb.collection("rescueTeams").doc("team_judge_demo").update({
+      approvalStatus: "APPROVED",
+      updatedAt: pastDate(1000),
+    })
+  );
+});

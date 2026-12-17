@@ -145,6 +145,68 @@ class OperationsRepository private constructor(
         }
     }
 
+    suspend fun createAndApproveTeamByAdmin(
+        teamName: String,
+        coverageArea: String,
+        contactPhone: String,
+        contactEmail: String
+    ): Result<String> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val docRef = db.collection("rescueTeams").document()
+        return try {
+            val cleanName = teamName.trim().take(120)
+            val jurName = coverageArea.trim().ifBlank { "Guindy - Anna Univ (20km)" }.take(120)
+            val payload = mapOf(
+                "teamName" to cleanName,
+                "jurisdictionId" to "GOV_APPROVED",
+                "jurisdictionName" to jurName,
+                "leaderId" to uid,
+                "memberIds" to listOf(uid),
+                "approvalStatus" to "APPROVED",
+                "contactPhone" to contactPhone.trim().ifBlank { "+911070" }.take(30),
+                "contactEmail" to contactEmail.trim().ifBlank { null }?.take(160),
+                "sharingLocation" to false,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            ).filterValues { it != null }
+
+            val userRef = db.collection("users").document(uid)
+            val userExists = userRef.get().await().exists()
+            val batch = db.batch()
+            batch.set(docRef, payload)
+            if (userExists) {
+                batch.update(
+                    userRef,
+                    mapOf(
+                        "role" to "RESCUE_TEAM",
+                        "teamId" to docRef.id,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            } else {
+                batch.set(
+                    userRef,
+                    mapOf(
+                        "userId" to uid,
+                        "name" to cleanName.take(100),
+                        "role" to "RESCUE_TEAM",
+                        "teamId" to docRef.id,
+                        "preferredLanguage" to "en",
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            batch.commit().await()
+            Result.success(docRef.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun updateTeamApproval(team: RescueTeam, newStatus: String, memberUidToPromote: String? = null): Result<Unit> {
         val path = "rescueTeams/${team.id}"
         return try {

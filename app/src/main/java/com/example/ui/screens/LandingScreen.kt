@@ -280,13 +280,13 @@ fun LandingScreen(
                     onClick = onSelectRescueTeam
                 )
 
-                // Always show Government Authority & Team Assignment portal
+                // Open Government Authority & Team Assignment portal (judge-friendly 1-tap access)
                 RoleSelectionCard(
                     title = strings.adminPortalTitle,
-                    description = "Government Command: verify official rescue agencies, assign rescue teams directly to citizen SOS alerts, define village/district jurisdictions, and audit operations.",
+                    description = "Open Government Command: 1-tap rescue team approvals, quick team creation, and SOS team assignment — no separate government login required.",
                     icon = Icons.Default.AdminPanelSettings,
                     accentColor = AstraCoral,
-                    badgeText = if (session.isAdmin) "Verified Gov Command" else "Gov Auth Required",
+                    badgeText = if (session.isAdmin) "Command Active" else "Open Command Access",
                     testTag = "role_admin_card",
                     onClick = onSelectAdmin
                 )

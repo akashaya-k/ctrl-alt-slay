@@ -124,10 +124,12 @@ fun AdminPortalScreen(
             ) {
                 if (!session.isAdmin) {
                     Surface(color = AstraEmergencyRedBg, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, AstraEmergencyRed)) {
-                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Government Authority Access Restricted", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = AstraEmergencyRed)
-                            Text("Only verified Government Authority / Admin accounts can approve rescue agencies, assign teams to SOS alerts, or modify jurisdictions.", style = MaterialTheme.typography.bodySmall)
-                            OutlinedButton(onClick = onSwitchPortal) { Text("Back to Home") }
+                            Text("Use the configured verified admin account or ask an existing administrator to provision your account.", style = MaterialTheme.typography.bodySmall, color = AstraMutedText)
+                            OutlinedButton(onClick = onSwitchPortal, modifier = Modifier.height(48.dp)) {
+                                Text("Back to Home")
+                            }
                         }
                     }
                     return@Column
@@ -252,6 +254,60 @@ fun AdminPortalScreen(
                     }
                 }
 
+                // Quick Create & Auto-Approve Rescue Team (1-tap for Judges / Authorities)
+                var quickTeamName by remember { mutableStateOf("Alpha Rapid Rescue") }
+                var quickCoverage by remember { mutableStateOf("Guindy - Anna Univ (20km)") }
+                var quickPhone by remember { mutableStateOf("+911070") }
+                var quickEmail by remember { mutableStateOf("team@rescue1.com") }
+
+                Surface(color = AstraEmeraldBg, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, AstraEmerald.copy(alpha = 0.55f))) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Quick Create & Approve Rescue Team", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = AstraNavy)
+                        Text("Instantly register an approved rescue unit ready for SOS assignment and Rescue Team portal access:", style = MaterialTheme.typography.bodySmall, color = AstraCharcoal)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = quickTeamName,
+                                onValueChange = { quickTeamName = it },
+                                label = { Text("Team Name *") },
+                                modifier = Modifier.weight(1f).testTag("quick_team_name_input")
+                            )
+                            OutlinedTextField(
+                                value = quickCoverage,
+                                onValueChange = { quickCoverage = it },
+                                label = { Text("Coverage") },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = quickPhone,
+                                onValueChange = { quickPhone = it },
+                                label = { Text("Phone") },
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = quickEmail,
+                                onValueChange = { quickEmail = it },
+                                label = { Text("Agency Email / Domain") },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                if (quickTeamName.trim().length < 2) {
+                                    viewModel.reportFeedback("Enter a team name (min 2 chars).")
+                                } else {
+                                    viewModel.adminQuickCreateApprovedTeam(quickTeamName, quickCoverage, quickPhone, quickEmail)
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = AstraEmerald),
+                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("quick_create_approve_team_btn")
+                        ) {
+                            Text("Create & Approve Rescue Team Immediately", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
                 // Rescue Team Approvals
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = AstraNavy)
@@ -260,7 +316,7 @@ fun AdminPortalScreen(
                 }
 
                 if (allTeams.isEmpty()) {
-                    Text("No rescue team registration requests found.", style = MaterialTheme.typography.bodySmall, color = AstraMutedText)
+                    Text("No rescue team registration requests found yet — use Quick Create above or submit a request from the Rescue Team portal.", style = MaterialTheme.typography.bodySmall, color = AstraMutedText)
                 }
                 allTeams.forEach { team ->
                     Surface(color = AstraCardWhite, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, AstraBorder)) {
@@ -275,13 +331,14 @@ fun AdminPortalScreen(
                                     Button(
                                         onClick = { viewModel.adminUpdateTeamApproval(team, "APPROVED") },
                                         colors = ButtonDefaults.buttonColors(containerColor = AstraEmerald),
-                                        modifier = Modifier.testTag("approve_team_${team.id}")
+                                        modifier = Modifier.height(48.dp).testTag("approve_team_${team.id}")
                                     ) { Text("Approve") }
                                 }
                                 if (team.approvalStatus != "REJECTED") {
                                     OutlinedButton(
                                         onClick = { viewModel.adminUpdateTeamApproval(team, "REJECTED") },
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AstraEmergencyRed)
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AstraEmergencyRed),
+                                        modifier = Modifier.height(48.dp)
                                     ) { Text("Reject") }
                                 }
                             }
