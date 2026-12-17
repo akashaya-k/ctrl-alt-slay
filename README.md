@@ -42,6 +42,9 @@
 ---
 
 ### Citizen Portal
+
+<img width="636" height="1292" alt="citizen portal" src="https://github.com/user-attachments/assets/91fa15c1-537f-4250-bc4f-397aa5da36d0" />
+
 1. **7-Step Guided SOS Wizard (A–G)** — dynamically adapts complexity based on live network bandwidth:
    - **Step A:** Disaster Type (`Flood`, `Cyclone`, `Earthquake`, `Fire`, `Landslide`, `Building collapse`, `Tsunami`, `Other`).
    - **Step B:** Needed Assistance (`Rescue / evacuation`, `Medical assistance`, `Food / water`, `Shelter`).
