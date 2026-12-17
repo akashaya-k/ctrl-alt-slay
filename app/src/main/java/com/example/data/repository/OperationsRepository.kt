@@ -169,23 +169,19 @@ class OperationsRepository private constructor(
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             ).filterValues { it != null }
+            docRef.set(payload).await()
 
             val userRef = db.collection("users").document(uid)
-            val userExists = userRef.get().await().exists()
-            val batch = db.batch()
-            batch.set(docRef, payload)
-            if (userExists) {
-                batch.update(
-                    userRef,
+            if (userRef.get().await().exists()) {
+                userRef.update(
                     mapOf(
                         "role" to "RESCUE_TEAM",
                         "teamId" to docRef.id,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                )
+                ).await()
             } else {
-                batch.set(
-                    userRef,
+                userRef.set(
                     mapOf(
                         "userId" to uid,
                         "name" to cleanName.take(100),
@@ -195,9 +191,8 @@ class OperationsRepository private constructor(
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                )
+                ).await()
             }
-            batch.commit().await()
             Result.success(docRef.id)
         } catch (e: CancellationException) {
             throw e

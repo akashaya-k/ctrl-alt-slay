@@ -20,6 +20,7 @@ data class QueuedSosEntity(
     val citizenName: String,
     val contactPhone: String,
     val emergencyContact: String,
+    val reporterSituation: String = "TRAPPED_INSIDE",
     val disasterType: String,
     val assistanceTypesCsv: String,
     val peopleCount: Long,
@@ -56,7 +57,7 @@ interface QueuedSosDao {
     suspend fun deleteById(localId: String)
 }
 
-@Database(entities = [QueuedSosEntity::class], version = 2, exportSchema = false)
+@Database(entities = [QueuedSosEntity::class], version = 3, exportSchema = false)
 abstract class AstraLocalDatabase : RoomDatabase() {
     abstract fun queuedSosDao(): QueuedSosDao
 
@@ -71,13 +72,19 @@ abstract class AstraLocalDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE queued_sos ADD COLUMN reporterSituation TEXT NOT NULL DEFAULT 'TRAPPED_INSIDE'")
+            }
+        }
+
         fun getInstance(context: Context): AstraLocalDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     AstraLocalDatabase::class.java,
                     "astra_offline_queue.db"
-                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
             }
         }
     }

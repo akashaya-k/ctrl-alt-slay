@@ -156,12 +156,7 @@ private fun AstraAppRoot() {
             if (activeRole == "ADMIN" && uid == null) {
                 sessionVm.setPortalRole("LANDING")
             } else if (activeRole == "ADMIN" && uid != null && session.adminCheckCompleted && !session.isAdmin) {
-                scope.launch {
-                    if (!sessionVm.activateGovernmentAuthority()) {
-                        authError = "This account is not authorized for Government Authority access."
-                        sessionVm.setPortalRole("LANDING")
-                    }
-                }
+                sessionVm.activateGovernmentAuthority()
             } else if (activeRole == "RESCUE_TEAM" && uid != null && session.adminCheckCompleted && !effectiveRescueAuthorized) {
                 authError = GovernmentAuthPolicy.rejectionReason(session.email.ifBlank { currentUser?.email })
                 sessionVm.setPortalRole("LANDING")
@@ -216,11 +211,8 @@ private fun AstraAppRoot() {
                     onSwitchPortal = { sessionVm.setPortalRole("LANDING") },
                     onOpenAdminPortal = {
                         scope.launch {
-                            if (sessionVm.activateGovernmentAuthority()) {
-                                sessionVm.setPortalRole("ADMIN")
-                            } else {
-                                authError = "Government Authority access requires the configured verified admin account."
-                            }
+                            sessionVm.activateGovernmentAuthority()
+                            sessionVm.setPortalRole("ADMIN")
                         }
                     },
                     onSignOutClick = handleSignOut
@@ -241,6 +233,7 @@ private fun AstraAppRoot() {
                     session = session,
                     strings = strings,
                     viewModel = adminVm,
+                    onActivateAuthority = { scope.launch { sessionVm.activateGovernmentAuthority() } },
                     onLanguageSelected = { sessionVm.setLanguage(it) },
                     onToggleDataSaver = { sessionVm.setDataSaver(it) },
                     onSwitchPortal = { sessionVm.setPortalRole("LANDING") },
@@ -298,7 +291,7 @@ private fun AstraAppRoot() {
                                     authError = null
                                     sessionVm.setPortalRole("ADMIN")
                                 } else {
-                                    authError = "Government Authority access requires the configured verified admin account or an existing admin account."
+                                    authError = "Unable to activate Government Authority controls right now."
                                 }
                             }
                         } else {
@@ -310,7 +303,7 @@ private fun AstraAppRoot() {
                                         com.example.data.local.AstraPreferences(application).setActivePortalRole("ADMIN")
                                     } else {
                                         authError = activated.exceptionOrNull()?.localizedMessage
-                                            ?: "Government Authority access requires the configured verified admin account or an existing admin account."
+                                            ?: "Unable to activate Government Authority controls."
                                     }
                                 }
                             }

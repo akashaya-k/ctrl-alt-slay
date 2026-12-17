@@ -72,6 +72,7 @@ fun AdminPortalScreen(
     session: AstraSessionState,
     strings: AstraStrings,
     viewModel: RescueOpsViewModel,
+    onActivateAuthority: () -> Unit = {},
     onLanguageSelected: (AppLanguage) -> Unit,
     onToggleDataSaver: (Boolean) -> Unit,
     onSwitchPortal: () -> Unit,
@@ -123,12 +124,24 @@ fun AdminPortalScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 if (!session.isAdmin) {
-                    Surface(color = AstraEmergencyRedBg, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, AstraEmergencyRed)) {
+                    LaunchedEffect(session.uid, session.isAdmin) {
+                        onActivateAuthority()
+                    }
+                    Surface(color = AstraCardWhite, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, AstraNavy)) {
                         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Government Authority Access Restricted", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = AstraEmergencyRed)
-                            Text("Use the configured verified admin account or ask an existing administrator to provision your account.", style = MaterialTheme.typography.bodySmall, color = AstraMutedText)
-                            OutlinedButton(onClick = onSwitchPortal, modifier = Modifier.height(48.dp)) {
-                                Text("Back to Home")
+                            Text("Opening Government Command...", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = AstraNavy)
+                            Text("Activating authority permissions for this session so you can approve rescue teams and assign teams to SOS alerts immediately.", style = MaterialTheme.typography.bodySmall, color = AstraMutedText)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = onActivateAuthority,
+                                    colors = ButtonDefaults.buttonColors(containerColor = AstraNavy),
+                                    modifier = Modifier.height(48.dp).testTag("activate_admin_access_btn")
+                                ) {
+                                    Text("Activate Command Now")
+                                }
+                                OutlinedButton(onClick = onSwitchPortal, modifier = Modifier.height(48.dp)) {
+                                    Text("Back to Home")
+                                }
                             }
                         }
                     }

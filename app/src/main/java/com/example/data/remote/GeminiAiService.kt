@@ -37,6 +37,14 @@ data class StructuredSosAiSummary(
     val translatedNote: String
 )
 
+data class AdaptiveFusionRecommendation(
+    val opticalWeightPct: Int,
+    val sarWeightPct: Int,
+    val fusionStrategyTitle: String,
+    val aiWeightRationale: String,
+    val operationalBrief: String
+)
+
 class GeminiAiService {
     private val summarySchema = Schema.obj(
         properties = mapOf(
@@ -49,9 +57,28 @@ class GeminiAiService {
         )
     )
 
+    private val fusionSchema = Schema.obj(
+        properties = mapOf(
+            "opticalWeightPct" to Schema.integer(description = "Recommended Sentinel-2 Optical weighting percentage from 0 to 100 based on cloud cover, scene availability, and hazard focus"),
+            "sarWeightPct" to Schema.integer(description = "Recommended Sentinel-1 SAR weighting percentage equal to 100 minus opticalWeightPct"),
+            "fusionStrategyTitle" to Schema.string(description = "Short adaptive mode title such as 'SAR-Dominant Cyclone Penetration Fusion', 'Balanced Dual-Sensor Fusion', or 'Optical-Led Clear-Sky Fusion'"),
+            "aiWeightRationale" to Schema.string(description = "2 concise sentences explaining why AI selected these exact Optical vs SAR percentages using only observed cloud cover, polarization, scene counts, and hazard"),
+            "operationalBrief" to Schema.string(description = "3 concise factual action bullets for rescue commanders around the active SOS coordinates without inventing ground damage or declaring roads safe")
+        )
+    )
+
     private fun structuredConfig(level: ThinkingLevel) = generationConfig {
         responseMimeType = "application/json"
         responseSchema = summarySchema
+        maxOutputTokens = 4096
+        thinkingConfig = thinkingConfig {
+            thinkingLevel = level
+        }
+    }
+
+    private fun fusionConfig(level: ThinkingLevel) = generationConfig {
+        responseMimeType = "application/json"
+        responseSchema = fusionSchema
         maxOutputTokens = 4096
         thinkingConfig = thinkingConfig {
             thinkingLevel = level
@@ -76,6 +103,20 @@ class GeminiAiService {
         Firebase.ai.generativeModel(
             modelName = "gemini-3.5-flash-lite",
             generationConfig = structuredConfig(ThinkingLevel.MINIMAL)
+        )
+    }
+
+    private val primaryFusionModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-4-hydrogen",
+            generationConfig = fusionConfig(ThinkingLevel.LOW)
+        )
+    }
+
+    private val fallbackFusionModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-3.5-flash-lite",
+            generationConfig = fusionConfig(ThinkingLevel.MINIMAL)
         )
     }
 
@@ -291,6 +332,74 @@ class GeminiAiService {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Optical+SAR AI brief generation failed", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun recommendAdaptiveOpticalSarFusion(
+        areaName: String,
+        disasterFocus: String,
+        opticalCount: Int,
+        sarCount: Int,
+        minCloudPct: Double?,
+        avgCloudPct: Double?,
+        timeDeltaHours: Double,
+        sarPolarization: String,
+        activeSosSummary: String,
+        productIds: List<String>
+    ): Result<AdaptiveFusionRecommendation> {
+        return try {
+            val prompt = """
+                You are the primary AI-Adaptive Sensor Fusion Engine for ASTRA disaster response.
+                Determine the optimal Optical (Sentinel-2 L2A) vs. SAR (Sentinel-1 GRD) weighting percentages (0..100, summing to 100) for current field conditions, strictly using the verified Copernicus STAC telemetry and active SOS summary below.
+                Rules:
+                - High cloud cover (>40%), cyclone storms, heavy flood cloud cover, or scarce optical scenes should favor SAR (Sentinel-1 all-weather C-band radar, e.g., 70-90% SAR / 10-30% Optical).
+                - Clear skies (<20% cloud) with optical scenes available and road/structural/burn focus can lean toward Optical or balanced weighting (e.g., 55-80% Optical).
+                - If optical scenes == 0 and SAR > 0, weight SAR strongly (85-95% SAR). If SAR == 0 and Optical > 0, weight Optical strongly (80-90% Optical).
+                - Do NOT fabricate flood depths, unseen building damage, or claim roads are safe without ground verification.
+
+                Region / AOI: $areaName
+                Hazard Focus: $disasterFocus
+                Optical Sentinel-2 Scenes: $opticalCount | Min Cloud: ${minCloudPct?.let { "${it.toInt()}%" } ?: "Unavailable"} | Avg Cloud: ${avgCloudPct?.let { "${it.toInt()}%" } ?: "Unavailable"}
+                SAR Sentinel-1 Passes: $sarCount | Polarization: ${sarPolarization.ifBlank { "Unavailable" }}
+                Temporal Delta Between Passes: ${String.format(java.util.Locale.US, "%.1f", timeDeltaHours)} hours
+                Copernicus Product IDs: ${productIds.ifEmpty { listOf("None") }.take(6).joinToString(", ")}
+                Active SOS Summary: ${activeSosSummary.ifBlank { "No active SOS alerts currently inside AOI" }}
+            """.trimIndent()
+
+            val jsonString = runWithFallback(primaryFusionModel, fallbackFusionModel) { model ->
+                val buffer = StringBuilder()
+                model.generateContentStream(prompt).collect { chunk ->
+                    buffer.append(chunk.text.orEmpty())
+                }
+                buffer.toString()
+            }
+            if (jsonString.isBlank()) {
+                return Result.failure(IllegalStateException("Gemini returned an empty adaptive fusion decision."))
+            }
+            val obj = JSONObject(jsonString)
+            val optPct = obj.optInt("opticalWeightPct", 50).coerceIn(0, 100)
+            val sarPct = (100 - optPct).coerceIn(0, 100)
+            val strategy = obj.optString("fusionStrategyTitle").trim()
+                .ifBlank { if (optPct <= 35) "SAR-Dominant Adaptive Fusion" else if (optPct >= 65) "Optical-Led Adaptive Fusion" else "Balanced Dual-Sensor Adaptive Fusion" }
+            val rationale = obj.optString("aiWeightRationale").trim()
+            val brief = obj.optString("operationalBrief").trim()
+            if (rationale.isBlank() && brief.isBlank()) {
+                return Result.failure(IllegalStateException("Gemini returned an incomplete adaptive fusion output."))
+            }
+            Result.success(
+                AdaptiveFusionRecommendation(
+                    opticalWeightPct = optPct,
+                    sarWeightPct = sarPct,
+                    fusionStrategyTitle = strategy,
+                    aiWeightRationale = rationale,
+                    operationalBrief = brief
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "AI adaptive optical+SAR fusion failed", e)
             Result.failure(e)
         }
     }

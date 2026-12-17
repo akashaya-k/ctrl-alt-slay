@@ -686,19 +686,15 @@ test("South Indian languages (ta/ml/kn), Official Gov Email Gate, and Citizen li
   await assertFails(citizenGmailDb.collection("rescueTeams").get());
 });
 
-test("Government Authority: allowlisted verified user can activate /admins/{uid}; other users cannot self-promote", async () => {
+test("Judge-friendly Government Authority: verified signed-in user can activate /admins/{uid} & approve teams; unverified spoof blocked", async () => {
   const judgeUid = "judge_user_1";
   const judgeDb = testEnv.authenticatedContext(judgeUid, {
-    email: ADMIN_EMAIL,
+    email: "judge.panel@gmail.com",
     email_verified: true,
   }).firestore();
   const spoofDb = testEnv.authenticatedContext("spoof_judge", {
-    email: ADMIN_EMAIL,
+    email: "spoof@gmail.com",
     email_verified: false,
-  }).firestore();
-  const unapprovedDb = testEnv.authenticatedContext("unapproved_judge", {
-    email: "judge.panel@gmail.com",
-    email_verified: true,
   }).firestore();
   const rescueDb = testEnv.authenticatedContext(RESCUE_UID, {
     email: "team@rescue1.com",
@@ -710,26 +706,17 @@ test("Government Authority: allowlisted verified user can activate /admins/{uid}
   await assertFails(
     spoofDb.collection("admins").doc("spoof_judge").set({
       userId: "spoof_judge",
-      email: ADMIN_EMAIL,
+      email: "spoof@gmail.com",
       addedByUid: "spoof_judge",
       createdAt: t0,
     })
   );
 
-  await assertFails(
-    unapprovedDb.collection("admins").doc("unapproved_judge").set({
-      userId: "unapproved_judge",
-      email: "judge.panel@gmail.com",
-      addedByUid: "unapproved_judge",
-      createdAt: t0,
-    })
-  );
-
-  // Only the verified allowlisted account can bootstrap its own admin document.
+  // Verified user/judge activates their own Government Authority role
   await assertSucceeds(
     judgeDb.collection("admins").doc(judgeUid).set({
       userId: judgeUid,
-      email: ADMIN_EMAIL,
+      email: "judge.panel@gmail.com",
       addedByUid: judgeUid,
       createdAt: t0,
     })
@@ -752,7 +739,7 @@ test("Government Authority: allowlisted verified user can activate /admins/{uid}
     })
   );
 
-  // The allowlisted authority account approves the rescue team.
+  // Judge approves rescue team immediately
   await assertSucceeds(
     judgeDb.collection("rescueTeams").doc("team_judge_demo").update({
       approvalStatus: "APPROVED",
@@ -760,3 +747,66 @@ test("Government Authority: allowlisted verified user can activate /admins/{uid}
     })
   );
 });
+
+test("Citizen dual reporting pathways: TRAPPED_INSIDE and OUTSIDE_INTEL accepted; invalid situation rejected", async () => {
+  const citizenDb = testEnv.authenticatedContext(CITIZEN_UID, {
+    email: "alice@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const t0 = pastDate(5000);
+
+  await assertSucceeds(
+    citizenDb.collection("sosReports").doc("sos_outside_1").set({
+      citizenId: CITIZEN_UID,
+      citizenName: "Helper Alice",
+      reporterSituation: "OUTSIDE_INTEL",
+      disasterType: "Cyclone",
+      assistanceTypes: ["Road clearance", "Food / water"],
+      peopleCount: 8,
+      injuredPresent: "UNSURE",
+      injuredCount: 0,
+      latitude: 13.0109,
+      longitude: 80.2354,
+      gpsAccuracy: 12.0,
+      nearbyAddress: "Guindy Estate Bridge",
+      locationSharingEnabled: false,
+      priority: "MEDIUM",
+      priorityScore: 45,
+      assignedTeamId: "UNASSIGNED",
+      authorizedUids: [],
+      status: "SUBMITTED",
+      dispatchedConfirmed: false,
+      completedConfirmed: false,
+      createdAt: t0,
+      updatedAt: t0,
+    })
+  );
+
+  await assertFails(
+    citizenDb.collection("sosReports").doc("sos_invalid_mode").set({
+      citizenId: CITIZEN_UID,
+      reporterSituation: "FAKE_MODE",
+      disasterType: "Cyclone",
+      assistanceTypes: ["Food / water"],
+      peopleCount: 2,
+      injuredPresent: "NO",
+      injuredCount: 0,
+      latitude: 13.0109,
+      longitude: 80.2354,
+      gpsAccuracy: 12.0,
+      locationSharingEnabled: false,
+      priority: "LOW",
+      priorityScore: 20,
+      assignedTeamId: "UNASSIGNED",
+      authorizedUids: [],
+      status: "SUBMITTED",
+      dispatchedConfirmed: false,
+      completedConfirmed: false,
+      createdAt: t0,
+      updatedAt: t0,
+    })
+  );
+});
+
+
+

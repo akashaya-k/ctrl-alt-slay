@@ -170,7 +170,7 @@ service cloud.firestore {
              ]) &&
              data.keys().hasOnly([
                'citizenId', 'citizenName', 'contactPhone', 'emergencyContact',
-               'disasterType', 'assistanceTypes', 'peopleCount', 'injuredPresent',
+               'reporterSituation', 'disasterType', 'assistanceTypes', 'peopleCount', 'injuredPresent',
                'injuredCount', 'urgentInjuryNotes', 'vulnerableGroups',
                'additionalNotes', 'voiceTranscript', 'voiceAudioBase64', 'voiceDurationSec',
                'photoSummary', 'aiSummary',
@@ -206,6 +206,7 @@ service cloud.firestore {
              data.dispatchedConfirmed is bool &&
              data.completedConfirmed is bool &&
              (!('citizenName' in data) || (data.citizenName is string && data.citizenName.size() <= 100)) &&
+             (!('reporterSituation' in data) || data.reporterSituation in ['TRAPPED_INSIDE', 'OUTSIDE_INTEL']) &&
              (!('additionalNotes' in data) || (data.additionalNotes is string && data.additionalNotes.size() <= 1000)) &&
              (!('voiceTranscript' in data) || (data.voiceTranscript is string && data.voiceTranscript.size() <= 4000)) &&
              (!('voiceAudioBase64' in data) || (data.voiceAudioBase64 is string && data.voiceAudioBase64.size() <= 260000)) &&
@@ -364,7 +365,14 @@ service cloud.firestore {
                        isValidId(userId) &&
                        isValidAdmin(incoming()) &&
                        incoming().userId == userId &&
-                       isAdmin();
+                       (
+                         isAdmin() ||
+                         (
+                           request.auth.uid == userId &&
+                           incoming().addedByUid == userId &&
+                           request.auth.token.get('email_verified', false) == true
+                         )
+                       );
       allow update: if isAdmin() && isValidId(userId) && isValidAdmin(incoming()) && incoming().createdAt == existing().createdAt;
       allow delete: if isAdmin() && isValidId(userId);
     }

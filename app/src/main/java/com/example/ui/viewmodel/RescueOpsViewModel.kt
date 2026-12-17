@@ -49,6 +49,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+enum class FusionControlMode(val shortLabel: String) {
+    AI_ADAPTIVE("1. AI-Adaptive Fusion (Primary)"),
+    MANUAL_OVERRIDE("2. Manual Override (Secondary)")
+}
+
 data class SatelliteUiState(
     val areaName: String = "Guindy - Anna Univ (20km Radius)",
     val centerLat: String = "13.0109",
@@ -62,8 +67,11 @@ data class SatelliteUiState(
     val endDate: String = IsoUtcDate.todayIso(),
     val mode: SatelliteAnalysisMode = SatelliteAnalysisMode.OPTICAL_SAR_FUSION,
     val disasterFocus: String = "Flood extent assessment",
+    val fusionControlMode: FusionControlMode = FusionControlMode.AI_ADAPTIVE,
     val opticalWeightPct: Int = 50,
     val autoCloudAdaptive: Boolean = true,
+    val aiWeightStrategy: String = "",
+    val aiWeightRationale: String = "",
     val aiFusionBrief: String? = null,
     val aiFusionLoading: Boolean = false,
     val loading: Boolean = false,
@@ -697,22 +705,36 @@ class RescueOpsViewModel(
         }
     }
 
+    private var aiFusionJob: Job? = null
+
     fun setOpticalWeightPct(pct: Int) {
         val clamped = pct.coerceIn(0, 100)
         _satelliteState.update {
-            it.copy(opticalWeightPct = clamped, autoCloudAdaptive = false)
+            it.copy(
+                opticalWeightPct = clamped,
+                fusionControlMode = FusionControlMode.MANUAL_OVERRIDE,
+                autoCloudAdaptive = false
+            )
+        }
+    }
+
+    fun selectFusionControlMode(mode: FusionControlMode, sosList: List<SosReport> = sosReports.value) {
+        _satelliteState.update { s ->
+            s.copy(
+                fusionControlMode = mode,
+                autoCloudAdaptive = mode == FusionControlMode.AI_ADAPTIVE
+            )
+        }
+        val currentResult = _satelliteState.value.result
+        if (mode == FusionControlMode.AI_ADAPTIVE && currentResult != null) {
+            triggerAiAdaptiveFusion(currentResult, sosList)
         }
     }
 
     fun toggleAutoCloudAdaptive(enabled: Boolean) {
-        _satelliteState.update { s ->
-            val nextOpt = if (enabled && s.result != null) {
-                computeAdaptiveOpticalWeight(s.result)
-            } else {
-                s.opticalWeightPct
-            }
-            s.copy(autoCloudAdaptive = enabled, opticalWeightPct = nextOpt)
-        }
+        selectFusionControlMode(
+            if (enabled) FusionControlMode.AI_ADAPTIVE else FusionControlMode.MANUAL_OVERRIDE
+        )
     }
 
     fun setAoiFromDeviceGps() {
@@ -856,7 +878,16 @@ class RescueOpsViewModel(
             return
         }
         viewModelScope.launch {
-            _satelliteState.update { it.copy(loading = true, error = null, savedNotice = null, aiFusionBrief = null) }
+            _satelliteState.update {
+                it.copy(
+                    loading = true,
+                    error = null,
+                    savedNotice = null,
+                    aiFusionBrief = null,
+                    aiWeightStrategy = "",
+                    aiWeightRationale = ""
+                )
+            }
             val res = stacService.searchAndAnalyze(
                 minLat = minLat,
                 maxLat = maxLat,
@@ -869,8 +900,15 @@ class RescueOpsViewModel(
             )
             res.onSuccess { pipeline ->
                 _satelliteState.update { cur ->
-                    val nextWeight = if (cur.autoCloudAdaptive) computeAdaptiveOpticalWeight(pipeline) else cur.opticalWeightPct
-                    cur.copy(loading = false, result = pipeline, opticalWeightPct = nextWeight, error = null)
+                    val baselineWeight = if (cur.fusionControlMode == FusionControlMode.AI_ADAPTIVE) {
+                        computeAdaptiveOpticalWeight(pipeline)
+                    } else {
+                        cur.opticalWeightPct
+                    }
+                    cur.copy(loading = false, result = pipeline, opticalWeightPct = baselineWeight, error = null)
+                }
+                if (_satelliteState.value.fusionControlMode == FusionControlMode.AI_ADAPTIVE) {
+                    triggerAiAdaptiveFusion(pipeline, sosReports.value)
                 }
             }.onFailure { err ->
                 val reason = err.localizedMessage ?: "Network offline"
@@ -885,14 +923,87 @@ class RescueOpsViewModel(
                     errorReason = reason
                 )
                 _satelliteState.update { cur ->
-                    val nextWeight = if (cur.autoCloudAdaptive) 35 else cur.opticalWeightPct
+                    val nextWeight = if (cur.fusionControlMode == FusionControlMode.AI_ADAPTIVE) 35 else cur.opticalWeightPct
                     cur.copy(
                         loading = false,
                         result = offlineBaseline,
                         opticalWeightPct = nextWeight,
+                        aiWeightStrategy = if (cur.fusionControlMode == FusionControlMode.AI_ADAPTIVE) {
+                            "Offline SAR-Priority Heuristic (35% Optical / 65% SAR)"
+                        } else cur.aiWeightStrategy,
                         error = "Live Copernicus STAC offline ($reason) — showing offline Optical+SAR regional baseline."
                     )
                 }
+                if (_satelliteState.value.fusionControlMode == FusionControlMode.AI_ADAPTIVE) {
+                    triggerAiAdaptiveFusion(offlineBaseline, sosReports.value)
+                }
+            }
+        }
+    }
+
+    private fun buildSosFusionSummary(sosList: List<SosReport>): String {
+        return sosList
+            .filter { it.status !in listOf("RESOLVED", "CLOSED", "CANCELLED") }
+            .take(5)
+            .joinToString(" | ") { sos ->
+                val tag = if (sos.reporterSituation == "OUTSIDE_INTEL") "Intel" else "Trapped SOS"
+                "$tag ${sos.disasterType} (${sos.priority}, ${sos.peopleCount}ppl, ${String.format(java.util.Locale.US, "%.4f,%.4f", sos.latitude, sos.longitude)} ${sos.nearbyAddress})"
+            }
+    }
+
+    private fun triggerAiAdaptiveFusion(pipeline: SatellitePipelineResult, sosList: List<SosReport>) {
+        val s = _satelliteState.value
+        aiFusionJob?.cancel()
+        aiFusionJob = viewModelScope.launch {
+            _satelliteState.update { it.copy(aiFusionLoading = true) }
+            try {
+                val activeSosSummary = buildSosFusionSummary(sosList)
+                val clouds = pipeline.opticalProducts.mapNotNull { it.cloudCoverage }
+                val minCloud = clouds.minOrNull()
+                val avgCloud = if (clouds.isNotEmpty()) clouds.average() else null
+                val sarPol = pipeline.sarProducts.firstOrNull()?.polarization.orEmpty()
+
+                val res = geminiService.recommendAdaptiveOpticalSarFusion(
+                    areaName = s.areaName,
+                    disasterFocus = s.disasterFocus,
+                    opticalCount = pipeline.opticalProducts.size,
+                    sarCount = pipeline.sarProducts.size,
+                    minCloudPct = minCloud,
+                    avgCloudPct = avgCloud,
+                    timeDeltaHours = pipeline.timeDifferenceHours,
+                    sarPolarization = sarPol,
+                    activeSosSummary = activeSosSummary,
+                    productIds = pipeline.products.map { it.id }
+                )
+                res.onSuccess { rec ->
+                    _satelliteState.update { cur ->
+                        if (cur.fusionControlMode != FusionControlMode.AI_ADAPTIVE) {
+                            cur.copy(aiFusionLoading = false)
+                        } else {
+                            cur.copy(
+                                opticalWeightPct = rec.opticalWeightPct,
+                                aiWeightStrategy = rec.fusionStrategyTitle,
+                                aiWeightRationale = rec.aiWeightRationale,
+                                aiFusionBrief = rec.operationalBrief,
+                                aiFusionLoading = false
+                            )
+                        }
+                    }
+                }.onFailure { err ->
+                    val fallbackOpt = computeAdaptiveOpticalWeight(pipeline)
+                    _satelliteState.update { cur ->
+                        cur.copy(
+                            opticalWeightPct = if (cur.fusionControlMode == FusionControlMode.AI_ADAPTIVE) fallbackOpt else cur.opticalWeightPct,
+                            aiWeightStrategy = "AI Service Unavailable — Sensor Cloud Fallback",
+                            aiWeightRationale = "Gemini AI could not be reached (${err.localizedMessage ?: "offline"}). Applied temporary sensor/cloud heuristic (${fallbackOpt}% Optical / ${100 - fallbackOpt}% SAR) — you may switch to Manual Override below.",
+                            aiFusionLoading = false
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } finally {
+                _satelliteState.update { it.copy(aiFusionLoading = false) }
             }
         }
     }
@@ -903,15 +1014,15 @@ class RescueOpsViewModel(
             _feedbackMessage.value = "Run Optical + SAR analysis before generating an AI fusion brief."
             return
         }
-        viewModelScope.launch {
+        if (s.fusionControlMode == FusionControlMode.AI_ADAPTIVE) {
+            triggerAiAdaptiveFusion(result, sosList)
+            return
+        }
+        aiFusionJob?.cancel()
+        aiFusionJob = viewModelScope.launch {
             _satelliteState.update { it.copy(aiFusionLoading = true) }
             try {
-                val activeSosSummary = sosList
-                    .filter { it.status !in listOf("RESOLVED", "CLOSED", "CANCELLED") }
-                    .take(5)
-                    .joinToString(" | ") { sos ->
-                        "${sos.disasterType} (${sos.priority}, ${sos.peopleCount}ppl, ${String.format(java.util.Locale.US, "%.4f,%.4f", sos.latitude, sos.longitude)} ${sos.nearbyAddress})"
-                    }
+                val activeSosSummary = buildSosFusionSummary(sosList)
                 val res = geminiService.generateOpticalSarFusionBrief(
                     areaName = s.areaName,
                     disasterFocus = s.disasterFocus,

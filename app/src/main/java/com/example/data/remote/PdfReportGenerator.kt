@@ -236,7 +236,8 @@ object PdfReportGenerator {
             if (items.isEmpty()) writeLine("No matching SOS records in Firestore.")
             items.forEach { sos ->
                 val stateLabel = if (sos.status in listOf("RESOLVED", "CLOSED")) "RESOLVED" else "ONGOING"
-                writeLine("• SOS ${sos.id.take(8)} | ${sos.disasterType} | [$stateLabel: ${sos.status}] | Priority=${sos.priority} (${sos.priorityScore})")
+                val roleMode = if (sos.reporterSituation == "OUTSIDE_INTEL") "OUTSIDE INTEL" else "TRAPPED SOS"
+                writeLine("• SOS ${sos.id.take(8)} [$roleMode] | ${sos.disasterType} | [$stateLabel: ${sos.status}] | Priority=${sos.priority} (${sos.priorityScore})")
                 writeLine("   Citizen=${sos.citizenName.ifBlank { "Unnamed" }} | People=${sos.peopleCount}, Injured=${sos.injuredCount}, Team=${sos.assignedTeamName.ifBlank { sos.assignedTeamId }}")
                 writeLine("   Coords=${String.format(Locale.US, "%.5f, %.5f", sos.latitude, sos.longitude)} (±${sos.gpsAccuracy.toInt()}m) ${sos.nearbyAddress}")
                 writeLine("   Needs: ${sos.assistanceTypes.joinToString(", ")}")

@@ -75,6 +75,7 @@ data class SosReport(
     val citizenName: String = "",
     val contactPhone: String = "",
     val emergencyContact: String = "",
+    val reporterSituation: String = "TRAPPED_INSIDE", // TRAPPED_INSIDE or OUTSIDE_INTEL
     val disasterType: String = "",
     val assistanceTypes: List<String> = emptyList(),
     val peopleCount: Long = 1L,

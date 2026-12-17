@@ -264,6 +264,7 @@ class AstraSessionViewModel(
                             citizenName = item.citizenName,
                             contactPhone = item.contactPhone,
                             emergencyContact = item.emergencyContact,
+                            reporterSituation = item.reporterSituation,
                             disasterType = item.disasterType,
                             assistanceTypes = item.assistanceTypesCsv.split("|").filter { it.isNotBlank() },
                             peopleCount = item.peopleCount,

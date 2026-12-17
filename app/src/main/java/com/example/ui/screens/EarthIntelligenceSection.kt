@@ -30,15 +30,16 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -91,6 +92,7 @@ import com.example.ui.components.MapBoundingBox
 import com.example.ui.components.MapPin
 import com.example.ui.components.MapPinCategory
 import com.example.ui.components.PriorityBadge
+import com.example.ui.viewmodel.FusionControlMode
 import com.example.ui.viewmodel.RescueOpsViewModel
 import com.example.ui.viewmodel.SatelliteUiState
 import java.util.Locale
@@ -405,30 +407,65 @@ fun EarthIntelligenceSection(
                     }
                 }
 
-                // Interactive Optical <-> SAR Fusion Weighting Controls
+                // AI-First Adaptive Optical <-> SAR Fusion Controls (Priority 1 = AI Adaptive, Option 2 = Manual Override)
+                val isAiMode = satState.fusionControlMode == FusionControlMode.AI_ADAPTIVE
                 Surface(
                     color = AstraNavy.copy(alpha = 0.06f),
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, AstraNavy.copy(alpha = 0.25f))
                 ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = AstraNavy, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = "Adaptive Optical + SAR Fusion Control",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = AstraNavy
+                            )
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Default.Tune, contentDescription = null, tint = AstraNavy, modifier = Modifier.size(18.dp))
-                                Text("Optical ↔ SAR AI Fusion Balance", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = AstraNavy)
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("Auto Cloud", style = MaterialTheme.typography.labelSmall, color = AstraMutedText)
-                                Switch(
-                                    checked = satState.autoCloudAdaptive,
-                                    onCheckedChange = { viewModel.toggleAutoCloudAdaptive(it) }
-                                )
-                            }
+                            FilterChip(
+                                selected = isAiMode,
+                                onClick = { viewModel.selectFusionControlMode(FusionControlMode.AI_ADAPTIVE, sosList) },
+                                label = {
+                                    Text(
+                                        "1. AI Adaptive (Primary)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = AstraNavy,
+                                    selectedLabelColor = Color.White
+                                ),
+                                modifier = Modifier.weight(1f).testTag("fusion_mode_ai_primary_chip")
+                            )
+                            FilterChip(
+                                selected = !isAiMode,
+                                onClick = { viewModel.selectFusionControlMode(FusionControlMode.MANUAL_OVERRIDE, sosList) },
+                                label = {
+                                    Text(
+                                        "2. Manual Override",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = AstraCoral,
+                                    selectedLabelColor = Color.White
+                                ),
+                                modifier = Modifier.weight(1f).testTag("fusion_mode_manual_secondary_chip")
+                            )
                         }
+
+                        // Weight readout & progress bar
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(
                                 text = "Optical (Sentinel-2): ${satState.opticalWeightPct}%",
@@ -443,44 +480,115 @@ fun EarthIntelligenceSection(
                                 color = AstraMediumBlue
                             )
                         }
-                        Slider(
-                            value = satState.opticalWeightPct.toFloat(),
-                            onValueChange = { viewModel.setOpticalWeightPct(it.toInt()) },
-                            valueRange = 0f..100f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = AstraNavy,
-                                activeTrackColor = AstraEmerald,
-                                inactiveTrackColor = AstraMediumBlue
-                            ),
-                            modifier = Modifier.fillMaxWidth().testTag("optical_sar_fusion_slider")
+                        LinearProgressIndicator(
+                            progress = { (satState.opticalWeightPct / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                            color = AstraEmerald,
+                            trackColor = AstraMediumBlue
                         )
-                        Text(
-                            text = if (satState.opticalWeightPct >= 60) {
-                                "High-Optical weighting prioritizes true-color/NDWI clarity when sky cover is low."
-                            } else if (satState.opticalWeightPct <= 35) {
-                                "Cloud-penetrating SAR-heavy weighting uses C-band radar to map flood & debris under dense monsoon clouds."
-                            } else {
-                                "Balanced 50/50 Optical + SAR fusion blends multispectral water indices with all-weather radar backscatter."
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = AstraCharcoal
-                        )
+
+                        if (isAiMode) {
+                            Surface(
+                                color = AstraEmeraldBg.copy(alpha = 0.7f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, AstraEmerald.copy(alpha = 0.35f))
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = if (satState.aiFusionLoading) {
+                                                "Gemini AI calculating optimal Optical vs SAR split..."
+                                            } else {
+                                                satState.aiWeightStrategy.ifBlank { "AI Adaptive Weighting Active" }
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = AstraNavy,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (satState.aiFusionLoading) {
+                                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                        }
+                                    }
+                                    if (satState.aiWeightRationale.isNotBlank()) {
+                                        Text(
+                                            text = satState.aiWeightRationale,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = AstraCharcoal
+                                        )
+                                    }
+                                    Text(
+                                        text = "Priority 1: Gemini AI auto-adapts Optical/SAR % from STAC cloud cover, SAR polarization & active SOS context. Select '2. Manual Override' above to fine-tune manually.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = AstraMutedText
+                                    )
+                                }
+                            }
+                        } else {
+                            // Option 2: Manual Slider Override
+                            Surface(
+                                color = AstraCardWhite,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, AstraCoral.copy(alpha = 0.45f))
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Icon(Icons.Default.Tune, contentDescription = null, tint = AstraCoral, modifier = Modifier.size(16.dp))
+                                        Text(
+                                            "Manual Commander Weight Override (Secondary Option)",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = AstraNavy
+                                        )
+                                    }
+                                    Slider(
+                                        value = satState.opticalWeightPct.toFloat(),
+                                        onValueChange = { viewModel.setOpticalWeightPct(it.toInt()) },
+                                        valueRange = 0f..100f,
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = AstraNavy,
+                                            activeTrackColor = AstraEmerald,
+                                            inactiveTrackColor = AstraMediumBlue
+                                        ),
+                                        modifier = Modifier.fillMaxWidth().testTag("optical_sar_fusion_slider")
+                                    )
+                                    Text(
+                                        text = if (satState.opticalWeightPct >= 60) {
+                                            "Manual High-Optical (${satState.opticalWeightPct}%): prioritizes optical NDWI/true-color clarity."
+                                        } else if (satState.opticalWeightPct <= 35) {
+                                            "Manual SAR-Heavy (${100 - satState.opticalWeightPct}%): penetrates cyclone cloud & heavy rain."
+                                        } else {
+                                            "Manual Balanced Blend (${satState.opticalWeightPct}% Optical / ${100 - satState.opticalWeightPct}% SAR)."
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = AstraCharcoal
+                                    )
+                                }
+                            }
+                        }
+
                         DualSensorSwathCanvas(result = result, opticalWeightPct = satState.opticalWeightPct)
                         if (result.fusionSummary.isNotBlank()) {
                             Text(result.fusionSummary, style = MaterialTheme.typography.bodySmall, color = AstraCharcoal)
                         }
-                        Button(
+                        OutlinedButton(
                             onClick = { viewModel.generateAiOpticalSarBrief(sosList) },
                             enabled = !satState.aiFusionLoading,
-                            colors = ButtonDefaults.buttonColors(containerColor = AstraCoral),
                             modifier = Modifier.fillMaxWidth().height(48.dp).testTag("generate_ai_fusion_brief_btn")
                         ) {
                             if (satState.aiFusionLoading) {
-                                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp))
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp))
                             } else {
                                 Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Generate Gemini Optical + SAR AI Fusion Brief", fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = if (isAiMode) "Re-Run AI Adaptive Weighting & Brief" else "Generate AI Brief for Manual Weights",
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                         if (!satState.aiFusionBrief.isNullOrBlank()) {

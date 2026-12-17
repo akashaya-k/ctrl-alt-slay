@@ -34,7 +34,7 @@
 - **Role-Based Portal Gateway:**
   - **Citizen Portal:** Accessible with any Google account (plus offline SOS drafting & local Room queue when disconnected).
   - **Rescue Team Portal:** Protected by `GovernmentAuthPolicy` to prevent ordinary consumer emails (`@gmail.com`, `@yahoo.com`, `@outlook.com`, `@icloud.com`, `@proton.me`, etc.) from entering Rescue Command directly, while accepting custom agency emails and domains (e.g., `name@rescue1.com`, `name.rescue1.com`, `.gov.in`).
-  - **Government Authority Portal:** Available to the verified bootstrap account configured in `firestore.rules` and users already provisioned in `/admins/{uid}`. Other signed-in users cannot self-grant admin access.
+  - **Government Authority Portal:** Designed for effortless **1-tap Command / Judge access** — automatically activates the signed-in user's `/admins/{uid}` governance record via `SosRepository.activateGovernmentAuthority()` with no separate government login required.
 
 ---
 
@@ -87,8 +87,8 @@
 
 ---
 
-### Government Authority Portal (Authorized Command Access)
-- **Controlled Command Activation:** The verified bootstrap account configured in `firestore.rules` can activate its own `/admins/{uid}` record; existing admins can provision additional administrators.
+### Government Authority Portal (Open Judge / Command Access)
+- **Zero-Barrier Command Activation:** Signed-in users/judges enter in 1 tap (`MainActivity` + `AstraSessionViewModel.activateGovernmentAuthority()` creates `/admins/{uid}` if not already an admin).
 - **Quick Create & Approve Rescue Team:** Instantly create and auto-approve a rescue unit (defaulting to *Alpha Rapid Rescue* / *Guindy - Anna Univ 20km*) that is simultaneously promoted for Rescue Team portal testing and SOS assignment.
 - **Rescue Team Approvals:** Approve or reject pending rescue team requests and promote member user roles in Firestore.
 - **Assign Rescue Team to SOS Reports:** Filter **All Active** or **Unassigned** SOS reports and assign/reassign any approved team in 1 tap, automatically updating `authorizedUids`, status (`TEAM_ASSIGNED`), notifications, and governance audit logs.
@@ -219,7 +219,7 @@ All **13 Firestore collections** deny unauthenticated reads/writes by default (`
 
 | Collection | Purpose | Access Control Highlights |
 |---|---|---|
-| `admins/{userId}` | Active command administrators | Read own or admin; only the configured verified bootstrap account or an existing admin can create administrator records |
+| `admins/{userId}` | Active command administrators | Read own or admin; verified signed-in users/judges (`email_verified == true`) can create their own `{uid}` command doc |
 | `users/{userId}` | User profiles, active role, team ID, language (`en/te/hi/ta/ml/kn`) | Owner or Admin read; owner cannot self-escalate `role` to `RESCUE_TEAM` |
 | `rescueTeams/{teamId}` | Rescue units, leader, members, duty GPS, approval status | Non-consumer domain enforced on self-registration (`PENDING`); Admin approves/creates |
 | `jurisdictions/{id}` | Geographic bounding boxes & assigned teams | Active jurisdictions readable by signed-in users; create/update/delete by Admin |
@@ -304,7 +304,7 @@ Declared cleanly in `app/src/main/AndroidManifest.xml` (no broad media-storage p
   - `SMS_GATEWAY_URL` (optional; native `smsto:` intent works out of the box)
 
 ### Quick Demo / Judge Walkthrough
-1. **Sign In & Open Government Authority:** Open **ASTRA** → sign in with the verified bootstrap account configured in `firestore.rules` (or an account already provisioned as an admin) → tap **Government Authority**. Use **Quick Create & Approve Rescue Team** to register an approved unit.
+1. **Sign In & Open Government Authority (1-Tap):** Open **ASTRA** → sign in with any Google account → tap **Government Authority** (no separate gov login required). Use **Quick Create & Approve Rescue Team** to spin up an approved rescue unit immediately.
 2. **Submit Citizen SOS:** Switch to **Citizen** → tap **SEND EMERGENCY SOS** → pick disaster, people/injuries, record/speak/photo details (on >64 kbps) or compact form (on 1–64 kbps), capture GPS → **Transmit**.
 3. **Rescue Response & Satellite Fusion:** Switch to **Rescue Team** (enter any non-Gmail email/domain such as `unit1@rescue1.com` or use the unit auto-approved from Government Authority) → view prioritized alert in **Inbox**, track citizen & Green Safe Zones on **Map**, blend Optical & SAR weights under **Optical+SAR**, chat live, and export/download any of the **10 PDF Reports**.
 

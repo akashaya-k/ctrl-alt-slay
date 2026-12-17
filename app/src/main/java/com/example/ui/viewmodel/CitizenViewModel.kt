@@ -50,6 +50,7 @@ data class SosFormState(
     val citizenName: String = "",
     val contactPhone: String = "",
     val emergencyContact: String = "",
+    val reporterSituation: String = "TRAPPED_INSIDE", // TRAPPED_INSIDE or OUTSIDE_INTEL
     val disasterType: String = "Flood",
     val assistanceTypes: Set<String> = setOf("Rescue / evacuation"),
     val peopleCount: Long = 1L,
@@ -209,6 +210,36 @@ class CitizenViewModel(
     }
 
     // --- Wizard Form State Updates (preserved across language switches) ---
+
+    fun startSosFlow(situation: String) {
+        val safeSituation = if (situation == "OUTSIDE_INTEL") "OUTSIDE_INTEL" else "TRAPPED_INSIDE"
+        _formState.update { state ->
+            state.copy(
+                reporterSituation = safeSituation,
+                wizardStep = 1,
+                submitError = null,
+                submitSuccessId = null,
+                disasterType = if (safeSituation == "OUTSIDE_INTEL" && state.disasterType == "Flood") "Cyclone" else state.disasterType,
+                assistanceTypes = if (safeSituation == "OUTSIDE_INTEL") {
+                    setOf("Food / water", "Rescue / evacuation")
+                } else {
+                    setOf("Rescue / evacuation")
+                },
+                locationSharingEnabled = safeSituation == "TRAPPED_INSIDE",
+                formTimestampMillis = System.currentTimeMillis()
+            )
+        }
+    }
+
+    fun setReporterSituation(situation: String) {
+        val safeSituation = if (situation == "OUTSIDE_INTEL") "OUTSIDE_INTEL" else "TRAPPED_INSIDE"
+        _formState.update { state ->
+            state.copy(
+                reporterSituation = safeSituation,
+                locationSharingEnabled = safeSituation == "TRAPPED_INSIDE"
+            )
+        }
+    }
 
     fun setWizardStep(step: Int) {
         _formState.update {
@@ -485,6 +516,7 @@ class CitizenViewModel(
                         citizenName = state.citizenName,
                         contactPhone = state.contactPhone,
                         emergencyContact = state.emergencyContact,
+                        reporterSituation = state.reporterSituation,
                         disasterType = state.disasterType,
                         assistanceTypesCsv = state.assistanceTypes.joinToString("|"),
                         peopleCount = state.peopleCount,
@@ -524,6 +556,7 @@ class CitizenViewModel(
                 citizenName = state.citizenName,
                 contactPhone = state.contactPhone,
                 emergencyContact = state.emergencyContact,
+                reporterSituation = state.reporterSituation,
                 disasterType = state.disasterType,
                 assistanceTypes = state.assistanceTypes.toList(),
                 peopleCount = state.peopleCount,

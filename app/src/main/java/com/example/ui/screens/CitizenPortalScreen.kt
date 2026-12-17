@@ -100,6 +100,7 @@ import com.example.core.theme.AstraEmergencyRed
 import com.example.core.theme.AstraEmergencyRedBg
 import com.example.core.theme.AstraHighAmber
 import com.example.core.theme.AstraHighAmberBg
+import com.example.core.theme.AstraMediumBlue
 import com.example.core.theme.AstraMutedText
 import com.example.core.theme.AstraNavy
 import com.example.core.theme.AstraOffWhite
@@ -306,11 +307,17 @@ fun CitizenPortalScreen(
                             assignedTeam = assignedRescueTeam,
                             notificationsCount = notifications.count { !it.read },
                             formState = formState,
-                            onStartSosWizard = {
+                            onStartTrappedSos = {
                                 if (LocationService.hasPermission(context)) {
                                     viewModel.captureCurrentGps(overwriteManualPin = false)
                                 }
-                                viewModel.setWizardStep(1)
+                                viewModel.startSosFlow("TRAPPED_INSIDE")
+                            },
+                            onStartOutsideIntel = {
+                                if (LocationService.hasPermission(context)) {
+                                    viewModel.captureCurrentGps(overwriteManualPin = false)
+                                }
+                                viewModel.startSosFlow("OUTSIDE_INTEL")
                             },
                             onOpenRequests = { currentTab = 1 },
                             onOpenMissingPerson = { currentTab = 2 },
@@ -450,7 +457,8 @@ private fun CitizenHomeDashboard(
     assignedTeam: RescueTeam?,
     notificationsCount: Int,
     formState: SosFormState,
-    onStartSosWizard: () -> Unit,
+    onStartTrappedSos: () -> Unit,
+    onStartOutsideIntel: () -> Unit,
     onOpenRequests: () -> Unit,
     onOpenMissingPerson: () -> Unit,
     onOpenShelters: () -> Unit,
@@ -504,27 +512,40 @@ private fun CitizenHomeDashboard(
         }
     }
 
-    // Main Emergency SOS Action Card
+    // Pathway 1: Citizen Trapped Inside Cyclone / Emergency
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = AstraEmergencyRed,
         shadowElevation = 6.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onStartSosWizard)
+            .clickable(onClick = onStartTrappedSos)
             .testTag("send_emergency_sos_cta")
     ) {
         Column(
-            modifier = Modifier.padding(22.dp),
+            modifier = Modifier.padding(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Surface(
+                color = Color.White.copy(alpha = 0.2f),
+                shape = RoundedCornerShape(6.dp)
+            ) {
+                Text(
+                    text = "WAY 1 • TRAPPED INSIDE CYCLONE / ZONE",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
             Icon(
                 Icons.Default.Emergency,
                 contentDescription = strings.emergencySosBtn,
                 tint = Color.White,
-                modifier = Modifier.size(44.dp)
+                modifier = Modifier.size(40.dp)
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = strings.emergencySosBtn,
                 style = MaterialTheme.typography.titleLarge,
@@ -533,9 +554,50 @@ private fun CitizenHomeDashboard(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = strings.emergencySosSub,
+                text = "I am trapped or in direct danger — send urgent SOS & share live GPS for rescue",
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.9f)
+                color = Color.White.copy(alpha = 0.92f)
+            )
+        }
+    }
+
+    // Pathway 2: Citizen Safely Outside Cyclone — Share Field Information with Rescue Team
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = AstraNavy,
+        border = BorderStroke(1.5.dp, AstraMediumBlue),
+        shadowElevation = 3.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onStartOutsideIntel)
+            .testTag("send_outside_intel_cta")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Surface(
+                color = AstraMediumBlue.copy(alpha = 0.3f),
+                shape = RoundedCornerShape(6.dp)
+            ) {
+                Text(
+                    text = "WAY 2 • OUTSIDE CYCLONE (FIELD OBSERVER)",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+            Text(
+                text = "Share Hazard & Trapped Neighbor Info",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+            Text(
+                text = "Safe outside the storm? Report flooded bridges, downed lines, blocked roads, or stranded neighbors (pin location, voice note, or photo) for the rescue team.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.88f)
             )
         }
     }
@@ -734,6 +796,8 @@ private fun SosWizardFlow(
         }
     }
 
+    val isOutsideIntel = formState.reporterSituation == "OUTSIDE_INTEL"
+
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = AstraCardWhite,
@@ -746,14 +810,15 @@ private fun SosWizardFlow(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (isLowBandwidth) {
-                        "Fast Survival SOS (Step ${formState.wizardStep} / 2 • <=64 kbps)"
-                    } else {
-                        "SOS Step ${formState.wizardStep} / 7 (Full Signal Mode)"
+                    text = when {
+                        isOutsideIntel && isLowBandwidth -> "Field Intel (Step ${formState.wizardStep} / 2 • <=64 kbps)"
+                        isOutsideIntel -> "Outside Observer Field Intel (${formState.wizardStep} / 7)"
+                        isLowBandwidth -> "Fast Survival SOS (Step ${formState.wizardStep} / 2 • <=64 kbps)"
+                        else -> "Trapped Emergency SOS (${formState.wizardStep} / 7)"
                     },
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = AstraNavy
+                    color = if (isOutsideIntel) AstraMediumBlue else AstraNavy
                 )
                 TextButton(onClick = { viewModel.setWizardStep(0) }) {
                     Text("Exit Wizard")
@@ -762,8 +827,32 @@ private fun SosWizardFlow(
             LinearProgressIndicator(
                 progress = { (formState.wizardStep.toFloat() / totalSteps.toFloat()).coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth(),
-                color = AstraEmergencyRed
+                color = if (isOutsideIntel) AstraMediumBlue else AstraEmergencyRed
             )
+
+            // Citizen mode pill switch (Trapped vs Outside Observer)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = !isOutsideIntel,
+                    onClick = { viewModel.setReporterSituation("TRAPPED_INSIDE") },
+                    label = { Text("Trapped Inside Zone", style = MaterialTheme.typography.labelSmall) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = AstraEmergencyRed,
+                        selectedLabelColor = Color.White
+                    ),
+                    modifier = Modifier.weight(1f).testTag("wizard_mode_trapped_chip")
+                )
+                FilterChip(
+                    selected = isOutsideIntel,
+                    onClick = { viewModel.setReporterSituation("OUTSIDE_INTEL") },
+                    label = { Text("Outside Observer Intel", style = MaterialTheme.typography.labelSmall) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = AstraMediumBlue,
+                        selectedLabelColor = Color.White
+                    ),
+                    modifier = Modifier.weight(1f).testTag("wizard_mode_outside_chip")
+                )
+            }
 
             Surface(
                 color = Color(0xFFF4F7FA),
@@ -780,7 +869,11 @@ private fun SosWizardFlow(
 
             when {
                 formState.wizardStep == 1 -> {
-                    Text(strings.stepDisasterTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (isOutsideIntel) "A. What cyclone impact or hazard are you reporting?" else strings.stepDisasterTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         strings.disasterOptions.forEach { (key, label) ->
                             val selected = formState.disasterType == key
@@ -789,7 +882,7 @@ private fun SosWizardFlow(
                                 onClick = { viewModel.setDisasterType(key) },
                                 label = { Text(label) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = AstraEmergencyRed,
+                                    selectedContainerColor = if (isOutsideIntel) AstraMediumBlue else AstraEmergencyRed,
                                     selectedLabelColor = Color.White
                                 )
                             )
@@ -798,7 +891,11 @@ private fun SosWizardFlow(
                 }
 
                 !isLowBandwidth && formState.wizardStep == 2 -> {
-                    Text(strings.stepAssistanceTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (isOutsideIntel) "B. What assistance or action is needed at the observed site?" else strings.stepAssistanceTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         strings.assistanceOptions.forEach { (key, label) ->
                             val selected = key in formState.assistanceTypes
@@ -812,7 +909,11 @@ private fun SosWizardFlow(
                 }
 
                 !isLowBandwidth && formState.wizardStep == 3 -> {
-                    Text(strings.stepPeopleTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (isOutsideIntel) "C. Approx. how many people are affected at the observed site?" else strings.stepPeopleTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         OutlinedButton(
                             onClick = { viewModel.setPeopleCount(formState.peopleCount - 1) },
@@ -836,7 +937,7 @@ private fun SosWizardFlow(
                     OutlinedTextField(
                         value = formState.citizenName,
                         onValueChange = { viewModel.updateContactDetails(it, formState.contactPhone, formState.emergencyContact) },
-                        label = { Text("Your Name") },
+                        label = { Text(if (isOutsideIntel) "Observer Name" else "Your Name") },
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -848,13 +949,17 @@ private fun SosWizardFlow(
                     OutlinedTextField(
                         value = formState.emergencyContact,
                         onValueChange = { viewModel.updateContactDetails(formState.citizenName, formState.contactPhone, it) },
-                        label = { Text("Family / Emergency Contact (Optional)") },
+                        label = { Text("Family / Alternate Contact (Optional)") },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
 
                 !isLowBandwidth && formState.wizardStep == 4 -> {
-                    Text(strings.stepInjuredTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (isOutsideIntel) "D. Are injured people reported or visible at that location?" else strings.stepInjuredTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("YES" to strings.yes, "NO" to strings.no, "UNSURE" to strings.notSure).forEach { (code, label) ->
                             FilterChip(
@@ -991,7 +1096,11 @@ private fun SosWizardFlow(
                 }
 
                 (isLowBandwidth && formState.wizardStep >= 2) || (!isLowBandwidth && formState.wizardStep >= 7) -> {
-                    Text(strings.stepLocationTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (isOutsideIntel) "G. Pin the observed hazard or neighbor location for rescue" else strings.stepLocationTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
                     Button(
                         onClick = onRequestGps,
                         colors = ButtonDefaults.buttonColors(containerColor = AstraNavy),
@@ -1102,13 +1211,16 @@ private fun SosWizardFlow(
                     Button(
                         onClick = { viewModel.submitSos(saveToOfflineQueue = false) },
                         enabled = !formState.submitting,
-                        colors = ButtonDefaults.buttonColors(containerColor = AstraEmergencyRed),
+                        colors = ButtonDefaults.buttonColors(containerColor = if (isOutsideIntel) AstraNavy else AstraEmergencyRed),
                         modifier = Modifier.fillMaxWidth().height(52.dp).testTag("submit_sos_final_button")
                     ) {
                         if (formState.submitting) {
                             CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp))
                         } else {
-                            Text(strings.submitSosBtn, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (isOutsideIntel) "SUBMIT FIELD INTEL TO RESCUE" else strings.submitSosBtn,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
 
@@ -1200,7 +1312,8 @@ private fun CitizenRequestsTab(
             Surface(color = AstraHighAmberBg, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, AstraHighAmber)) {
                 Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("${q.disasterType} (${q.queueStatus})", fontWeight = FontWeight.Bold, color = AstraCharcoal)
+                        val modeTag = if (q.reporterSituation == "OUTSIDE_INTEL") "OUTSIDE INTEL" else "TRAPPED SOS"
+                        Text("[$modeTag] ${q.disasterType} (${q.queueStatus})", fontWeight = FontWeight.Bold, color = AstraCharcoal)
                         val voiceLabel = if (q.voiceAudioBase64.isNotBlank()) " • Voice ${q.voiceDurationSec}s" else ""
                         Text("People: ${q.peopleCount}$voiceLabel • ${String.format(Locale.US, "%.4f, %.4f", q.latitude, q.longitude)}", style = MaterialTheme.typography.bodySmall)
                     }
@@ -1293,11 +1406,26 @@ private fun CitizenRequestsTab(
         val isActive = sos.status !in listOf("CLOSED", "CANCELLED")
         Surface(color = AstraCardWhite, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, AstraBorder)) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val isIntel = sos.reporterSituation == "OUTSIDE_INTEL"
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("${sos.disasterType} • ${sos.id.take(8)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = AstraNavy)
                     PriorityBadge(sos.priority, sos.priorityScore)
                 }
-                StatusPill(sos.status, strings)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    StatusPill(sos.status, strings)
+                    Surface(
+                        color = if (isIntel) Color(0xFFEAF2FF) else AstraEmergencyRedBg,
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = if (isIntel) "OUTSIDE OBSERVER INTEL" else "TRAPPED INSIDE SOS",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isIntel) AstraMediumBlue else AstraEmergencyRed,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
                 SosTimelineStepper(sos.status, strings)
                 Text(
                     text = "Assigned Team: ${sos.assignedTeamName.ifBlank { sos.assignedTeamId }} • People: ${sos.peopleCount}, Injured: ${sos.injuredCount}",

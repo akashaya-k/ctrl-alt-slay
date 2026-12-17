@@ -77,6 +77,7 @@ import com.example.core.theme.AstraEmergencyRed
 import com.example.core.theme.AstraEmergencyRedBg
 import com.example.core.theme.AstraHighAmber
 import com.example.core.theme.AstraHighAmberBg
+import com.example.core.theme.AstraMediumBlue
 import com.example.core.theme.AstraMutedText
 import com.example.core.theme.AstraNavy
 import com.example.core.theme.AstraOffWhite
@@ -432,18 +433,16 @@ private fun RescueTeamApprovalGate(
                 Text("Team: ${pendingTeam.teamName}", fontWeight = FontWeight.SemiBold)
                 Text("Coverage Request: ${pendingTeam.jurisdictionName}", style = MaterialTheme.typography.bodySmall)
                 Text(
-                    "Your application is queued for approval by an authorized Government Authority account.",
+                    "Your application is queued for Government Authority verification. Open Government Authority to approve this team in 1 tap (no separate gov login needed).",
                     style = MaterialTheme.typography.bodySmall,
                     color = AstraMutedText
                 )
-                if (isAdmin) {
-                    Button(
-                        onClick = onOpenAdminPortal,
-                        colors = ButtonDefaults.buttonColors(containerColor = AstraNavy),
-                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("open_admin_to_approve_btn")
-                    ) {
-                        Text("Open Government Authority to Approve", fontWeight = FontWeight.Bold)
-                    }
+                Button(
+                    onClick = onOpenAdminPortal,
+                    colors = ButtonDefaults.buttonColors(containerColor = AstraNavy),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("open_admin_to_approve_btn")
+                ) {
+                    Text("Open Government Authority to Approve", fontWeight = FontWeight.Bold)
                 }
                 OutlinedButton(onClick = onSwitchPortal, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Return to Portal Home") }
             }
@@ -545,7 +544,10 @@ private fun RescueInboxTab(
     val criticalCount = activeList.count { it.priority == "CRITICAL" }
     val dispatchedCount = activeList.count { it.status in listOf("DISPATCHED", "EN_ROUTE", "ARRIVED", "ASSISTANCE_IN_PROGRESS") }
     val resolvedCount = sosList.count { it.status in listOf("RESOLVED", "CLOSED") }
+    val trappedCount = sosList.count { it.reporterSituation != "OUTSIDE_INTEL" }
+    val intelCount = sosList.count { it.reporterSituation == "OUTSIDE_INTEL" }
     val openMissingCount = missingPersons.count { it.status !in listOf("FOUND_SAFE", "CLOSED") }
+    var situationFilter by remember { mutableStateOf("ALL") }
 
     if (approvedTeam != null) {
         Text("Unit: ${approvedTeam.teamName} (${approvedTeam.jurisdictionName})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = AstraNavy)
@@ -675,6 +677,24 @@ private fun RescueInboxTab(
     }
 
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(
+            selected = situationFilter == "ALL",
+            onClick = { situationFilter = "ALL" },
+            label = { Text("All Reports (${sosList.size})", style = MaterialTheme.typography.labelSmall) },
+            modifier = Modifier.testTag("inbox_filter_all_modes")
+        )
+        FilterChip(
+            selected = situationFilter == "TRAPPED_INSIDE",
+            onClick = { situationFilter = "TRAPPED_INSIDE" },
+            label = { Text("Trapped SOS ($trappedCount)", style = MaterialTheme.typography.labelSmall) },
+            modifier = Modifier.testTag("inbox_filter_trapped")
+        )
+        FilterChip(
+            selected = situationFilter == "OUTSIDE_INTEL",
+            onClick = { situationFilter = "OUTSIDE_INTEL" },
+            label = { Text("Outside Intel ($intelCount)", style = MaterialTheme.typography.labelSmall) },
+            modifier = Modifier.testTag("inbox_filter_outside_intel")
+        )
         listOf("ALL", "CRITICAL", "HIGH", "MEDIUM", "LOW").forEach { p ->
             FilterChip(selected = priorityFilter == p, onClick = { onFilterChanged(p, null) }, label = { Text(p, style = MaterialTheme.typography.labelSmall) })
         }
@@ -690,7 +710,12 @@ private fun RescueInboxTab(
             "RESOLVED" -> sos.status in listOf("RESOLVED", "CLOSED")
             else -> true
         }
-        pOk && sOk
+        val modeOk = when (situationFilter) {
+            "TRAPPED_INSIDE" -> sos.reporterSituation != "OUTSIDE_INTEL"
+            "OUTSIDE_INTEL" -> sos.reporterSituation == "OUTSIDE_INTEL"
+            else -> true
+        }
+        pOk && sOk && modeOk
     }
 
     if (filtered.isEmpty()) {
@@ -708,6 +733,7 @@ private fun RescueInboxTab(
         val isUnassigned = sos.assignedTeamId.isBlank() || sos.assignedTeamId == "UNASSIGNED"
         val isCompleted = sos.status in listOf("RESOLVED", "CLOSED")
         val isCancelled = sos.status == "CANCELLED"
+        val isOutsideIntel = sos.reporterSituation == "OUTSIDE_INTEL"
         Surface(
             color = AstraCardWhite,
             shape = RoundedCornerShape(16.dp),
@@ -726,6 +752,18 @@ private fun RescueInboxTab(
                     PriorityBadge(sos.priority, sos.priorityScore)
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Surface(
+                        color = if (isOutsideIntel) Color(0xFFEAF2FF) else AstraEmergencyRedBg,
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = if (isOutsideIntel) "OUTSIDE OBSERVER INTEL" else "TRAPPED IN CYCLONE",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isOutsideIntel) AstraMediumBlue else AstraEmergencyRed,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
                     Surface(
                         color = if (isCompleted) AstraEmeraldBg else if (isCancelled) AstraOffWhite else AstraHighAmberBg,
                         shape = RoundedCornerShape(6.dp)
@@ -860,6 +898,7 @@ private fun RescueOperationsMapTab(
     val pins = buildList {
         mappableSos.forEach {
             val who = it.citizenName.ifBlank { "Citizen" }
+            val modePrefix = if (it.reporterSituation == "OUTSIDE_INTEL") "[OUTSIDE INTEL]" else "[TRAPPED SOS]"
             add(
                 MapPin(
                     id = it.id,
@@ -867,7 +906,7 @@ private fun RescueOperationsMapTab(
                     lat = it.latitude,
                     lng = it.longitude,
                     category = if (it.priority == "CRITICAL") MapPinCategory.SOS_CRITICAL else MapPinCategory.SOS_ACTIVE,
-                    subtitle = "${it.nearbyAddress.ifBlank { "SOS Alert Zone" }} • ${it.status}"
+                    subtitle = "$modePrefix ${it.nearbyAddress.ifBlank { "Alert Zone" }} • ${it.status}"
                 )
             )
         }
@@ -934,8 +973,9 @@ private fun RescueOperationsMapTab(
         ) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    val modeTag = if (focusedSos.reporterSituation == "OUTSIDE_INTEL") "OUTSIDE INTEL" else "TRAPPED SOS"
                     Text(
-                        text = "${focusedSos.citizenName.ifBlank { "Citizen" }} • ${focusedSos.disasterType}",
+                        text = "[$modeTag] ${focusedSos.citizenName.ifBlank { "Citizen" }} • ${focusedSos.disasterType}",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = AstraNavy

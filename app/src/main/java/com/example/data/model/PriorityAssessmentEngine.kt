@@ -16,11 +16,21 @@ object PriorityAssessmentEngine {
         injuredPresent: String,
         injuredCount: Long,
         vulnerableGroups: List<String>,
-        gpsAccuracyMeters: Double
+        gpsAccuracyMeters: Double,
+        reporterSituation: String = "TRAPPED_INSIDE"
     ): PriorityAssessment {
-        var score = 20L
+        val isOutsideIntel = reporterSituation == "OUTSIDE_INTEL"
+        var score = if (isOutsideIntel) 12L else 20L
         val reasons = mutableListOf<String>()
         val evidence = mutableListOf<String>()
+
+        if (isOutsideIntel) {
+            reasons.add("Outside Observer Field Intel")
+            evidence.add("reporterSituation=OUTSIDE_INTEL")
+        } else {
+            reasons.add("Direct Trapped-Inside SOS")
+            evidence.add("reporterSituation=TRAPPED_INSIDE")
+        }
 
         if (injuredPresent == "YES" || injuredCount > 0) {
             val injuryBoost = (25L + (injuredCount.coerceAtMost(10L) * 4L)).coerceAtMost(45L)

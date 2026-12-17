@@ -273,6 +273,7 @@ class SosRepository private constructor(
         citizenName: String,
         contactPhone: String,
         emergencyContact: String,
+        reporterSituation: String = "TRAPPED_INSIDE",
         disasterType: String,
         assistanceTypes: List<String>,
         peopleCount: Long,
@@ -293,6 +294,7 @@ class SosRepository private constructor(
         locationSharingEnabled: Boolean
     ): Result<String> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Sign in with Google to transmit SOS."))
+        val safeSituation = if (reporterSituation == "OUTSIDE_INTEL") "OUTSIDE_INTEL" else "TRAPPED_INSIDE"
         val docRef = db.collection("sosReports").document()
         return try {
             val matchedJurisdiction = findMatchingJurisdiction(latitude, longitude)
@@ -310,7 +312,8 @@ class SosRepository private constructor(
                 injuredPresent = injuredPresent,
                 injuredCount = injuredCount.coerceIn(0L, 10000L),
                 vulnerableGroups = vulnerableGroups,
-                gpsAccuracyMeters = gpsAccuracy
+                gpsAccuracyMeters = gpsAccuracy,
+                reporterSituation = safeSituation
             )
 
             val payload = mapOf(
@@ -318,6 +321,7 @@ class SosRepository private constructor(
                 "citizenName" to citizenName.take(100).ifBlank { null },
                 "contactPhone" to contactPhone.take(30).ifBlank { null },
                 "emergencyContact" to emergencyContact.take(80).ifBlank { null },
+                "reporterSituation" to safeSituation,
                 "disasterType" to disasterType.take(60),
                 "assistanceTypes" to assistanceTypes.take(15),
                 "peopleCount" to peopleCount.coerceIn(1L, 10000L),
@@ -355,17 +359,18 @@ class SosRepository private constructor(
 
             docRef.set(payload).await()
 
+            val modeTag = if (safeSituation == "OUTSIDE_INTEL") "Field Intel" else "Trapped SOS"
             // Notify assigned rescue team members
             authorizedUids.forEach { memberUid ->
                 createNotification(
                     recipientId = memberUid,
                     sosId = docRef.id,
                     type = "NEW_SOS",
-                    title = "${priorityEval.level} SOS: $disasterType",
+                    title = "${priorityEval.level} $modeTag: $disasterType",
                     message = "$peopleCount people need ${assistanceTypes.joinToString(", ")} at $nearbyAddress"
                 )
             }
-            recordAuditLog("CREATE_SOS", "sosReports", docRef.id, "Status=$initialStatus, Team=$assignedTeamId")
+            recordAuditLog("CREATE_SOS", "sosReports", docRef.id, "Mode=$safeSituation, Status=$initialStatus, Team=$assignedTeamId")
             Result.success(docRef.id)
         } catch (e: CancellationException) {
             throw e

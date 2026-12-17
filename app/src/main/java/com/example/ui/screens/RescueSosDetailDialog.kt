@@ -58,8 +58,10 @@ import com.example.core.theme.AstraCharcoal
 import com.example.core.theme.AstraEmerald
 import com.example.core.theme.AstraEmeraldBg
 import com.example.core.theme.AstraEmergencyRed
+import com.example.core.theme.AstraEmergencyRedBg
 import com.example.core.theme.AstraHighAmber
 import com.example.core.theme.AstraHighAmberBg
+import com.example.core.theme.AstraMediumBlue
 import com.example.core.theme.AstraMutedText
 import com.example.core.theme.AstraNavy
 import com.example.data.model.RescueResource
@@ -148,6 +150,23 @@ fun RescueSosDetailDialog(
 
                 Surface(color = Color(0xFFF6F8FA), shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, AstraBorder)) {
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val isOutsideIntel = sos.reporterSituation == "OUTSIDE_INTEL"
+                        Surface(
+                            color = if (isOutsideIntel) Color(0xFFEAF2FF) else AstraEmergencyRedBg,
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = if (isOutsideIntel) {
+                                    "OUTSIDE OBSERVER INTEL (Safe External Reporter)"
+                                } else {
+                                    "TRAPPED INSIDE CYCLONE (Direct Emergency SOS)"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isOutsideIntel) AstraMediumBlue else AstraEmergencyRed,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
                         Text("Citizen: ${sos.citizenName.ifBlank { "Unnamed" }} • Phone: ${sos.contactPhone.ifBlank { "N/A" }}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
                         Text("People: ${sos.peopleCount} | Injured: ${sos.injuredPresent} (${sos.injuredCount})", style = MaterialTheme.typography.bodySmall)
                         Text("Needs: ${sos.assistanceTypes.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
