@@ -12,7 +12,7 @@
    - [Landing Gateway & Role Access](#landing-gateway--role-access)
    - [Citizen Portal](#citizen-portal)
    - [Rescue Team Portal](#rescue-team-portal)
-   - [Government Authority Portal (Open Judge / Command Access)](#government-authority-portal-open-judge--command-access)
+   - [Government Authority Portal (Open Judge / Command Access)](#government-authority-portal--command-access)
    - [ASTRA Earth Intelligence (Optical + SAR AI Fusion)](#astra-earth-intelligence-optical--sar-ai-fusion)
    - [Operational PDF Reports & Exports](#operational-pdf-reports--exports)
 2. [Bandwidth-Adaptive & Offline Architecture](#2-bandwidth-adaptive--offline-architecture)
